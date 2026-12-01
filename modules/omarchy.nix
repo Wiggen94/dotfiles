@@ -127,6 +127,20 @@
       mv "$backup" "$backup.$i"
     fi
     mv "$target" "$backup"
+
+    # Prune, or the rotation grows without bound: .ssh/config had accumulated
+    # 65 config.pre-omarchy.<epoch> copies by 2026-12-01. Keep the 3 newest
+    # numbered rotations so a bad activation can still be undone; the bare
+    # <file>.pre-omarchy is the live backup and is never touched here.
+    #
+    # Sort on the epoch suffix, not mtime: activations that collide in the same
+    # second give identical mtimes, and `ls -t` then tie-breaks arbitrarily —
+    # a test fixture kept the three OLDEST in exactly that case. The suffix is
+    # a 10-digit epoch, so a plain reverse byte sort orders it correctly.
+    ls -1 "$backup".* 2>/dev/null | LC_ALL=C sort -r | tail -n +4 |
+      while IFS= read -r old; do
+        rm -f -- "$old"
+      done
   '';
 
   # omarchy-nix swaps in its own patched power-profiles-daemon. The renamed

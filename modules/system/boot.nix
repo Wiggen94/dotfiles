@@ -65,20 +65,37 @@
   # something else must trigger; with WoW closed there was no eviction at all.
   zramSwap.memoryPercent = lib.mkIf (hostName == "desktop") 50;
 
+  # zram disabled on desktop (2026-12-01, by request): a 32 GiB swapfile is the
+  # whole swap tier instead. This ALSO fixes a switch failure: zram0 was already
+  # configured by an earlier generation, so zram-generator --setup-device cannot
+  # write comp_algorithm into /sys/block/zram0/comp_algorithm and exits 1 with
+  # EBUSY, failing systemd-zram-setup@zram0.service and aborting
+  # switch-to-configuration with status 4. With zram off, zram-generator writes
+  # no unit and nothing is left to fail.
+  #
+  # mkForce, not mkDefault: omarchy's tuning.nix sets zramSwap.enable = true
+  # with lib.mkDefault, which a plain `false` would still beat — but other
+  # modules could set it too, and this must lose to nothing.
+  #
+  # Laptop and sikt keep zram: they still have disk swap partitions, and
+  # nothing there has failed.
+  zramSwap.enable = lib.mkIf (hostName == "desktop") (lib.mkForce false);
+
   boot.kernel.sysctl."vm.swappiness" = lib.mkIf (hostName == "desktop") 60;
 
-  # nixpkgs' mkswap-* service detects a btrfs parent and creates this with
-  # `btrfs filesystem mkswapfile`, which sets NODATACOW — and therefore opts the
-  # file out of the fs-wide compress=zstd:3 — on its own. No dedicated nocow
-  # subvolume needed. Verified prerequisites on nvme0n1p2: single data profile,
-  # no subvolumes, no snapshots (btrfs refuses a swapfile on a snapshotted
-  # subvolume). swapDevices is a list option, so this concatenates with the
-  # empty list in hosts/desktop/hardware-configuration.nix rather than clashing.
+  # The swapfile is the ONLY swap tier right now: zram is disabled above
+  # (see the zramSwap block), so this 32 GiB file is what the system actually
+  # swaps to. Keep its size an exact multiple of MiB — mkswap-swapfile.service
+  # compares `stat -c %s` / 1024 / 1024 against the configured size and, on a
+  # mismatch, does `rm -f` + `btrfs filesystem mkswapfile`, i.e. it would
+  # recreate the file and throw away whatever swap data was in it. Setting the
+  # value to a size the file already has is a no-op. Current file is exactly
+  # 34359738368 B = 32768 MiB, which matches 32 * 1024.
   swapDevices = lib.optionals (hostName == "desktop") [
     {
       device = "/swapfile";
-      size = 16 * 1024; # MiB
-      priority = 10; # below zram's 100
+      size = 32 * 1024; # MiB
+      priority = 10; # below zram's 100; irrelevant while zram is off
     }
   ];
 

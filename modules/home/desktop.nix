@@ -133,6 +133,13 @@ in
     };
   };
 
+  # XDG desktop directory. Upstream omarchy-nix sets `xdg.userDirs.desktop =
+  # homeDirectory` (modules/home-manager/default.nix), which makes $HOME itself
+  # the desktop — so every file left loose in ~/ renders as an icon there. That
+  # is how ~/ accumulated 88 loose files. Point it at a real Desktop dir;
+  # createDirectories makes it on activation.
+  xdg.userDirs.desktop = lib.mkForce "${config.home.homeDirectory}/Desktop";
+
   # Alacritty config is owned by omarchy themes (theme-set writes
   # ~/.local/state/omarchy/current/theme/alacritty.toml)
 
