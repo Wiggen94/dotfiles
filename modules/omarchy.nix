@@ -215,6 +215,11 @@
             disable_splash_rendering = true,
             background_color = "rgb(000000)",
             force_default_wallpaper = 0,
+            -- The greeter runs bare Hyprland (as upstream does), not via
+            -- start-hyprland: SDDM already supervises it, so the watchdog
+            -- buys nothing. Without this, 0.57 pops "started without
+            -- start-hyprland" on every boot (Compositor.cpp, NO_WATCHDOG).
+            disable_watchdog_warning = true,
           },
           animations = {
             enabled = false,
