@@ -30,6 +30,7 @@ MAX_CASES = 80
 SKIP_STATES = {"ignored", "closed"}
 LONG_POLL_S = 20
 RETRY_S = 30
+RESEND_FAILED_S = 90      # resend unchanged cases when the last answer failed (e.g. after a server restart)
 RENAME = {"portstate": "port_state", "bgpos": "bgp_os", "bgpas": "bgp_as", "bfdstate": "bfd_state",
           "bfdaddr": "bfd_addr"}
 DROP = {"history", "log"}
@@ -92,6 +93,8 @@ class Correlator:
         self._view_key = None                    # which payload that answer belongs to
         self._error = ""
         self._changed = False
+        self._sent: list[dict] | None = None     # last payload sent, for resending after a failed answer
+        self._sent_at = 0.0
 
     # -- called from the UI thread (cheap, no network) --------------------------------------------------------
     def update(self, cases: dict) -> None:
@@ -191,7 +194,11 @@ class Correlator:
                 with self._lock:
                     pending, key = self._pending, self._key
                     self._pending = None
+                if pending is None and self._should_resend():
+                    with self._lock:
+                        pending, key = self._sent, self._key
                 if pending is not None:
+                    self._sent, self._sent_at = pending, time.time()
                     view = self._http("POST", f"{self.base_url}/snapshot", self.token,
                                       {"cases": pending, "wait_s": 0}, timeout=30)
                     fp = view.get("fp")
@@ -201,7 +208,7 @@ class Correlator:
                                       None, timeout=LONG_POLL_S + 15)
                     self._store(view, key)
                 else:
-                    self._wake.wait(timeout=60)
+                    self._wake.wait(timeout=RESEND_FAILED_S)
                     self._wake.clear()
             except _NotFound:                    # server restarted / evicted: send the cases again
                 with self._lock:
@@ -216,6 +223,12 @@ class Correlator:
                 log.warning("AI: %s", e)
                 self._wake.wait(timeout=RETRY_S)
                 self._wake.clear()
+
+    def _should_resend(self) -> bool:
+        with self._lock:
+            v = self._view
+            failed = bool(v) and self._view_key == self._key and v.get("status") in ("error", "superseded")
+        return failed and self._sent is not None and time.time() - self._sent_at >= RESEND_FAILED_S
 
     def _needs_poll(self) -> bool:
         with self._lock:
