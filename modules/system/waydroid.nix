@@ -8,6 +8,7 @@
 # (2026-08-05-waydroid-nvidia-design.md is superseded; kept for binfmt history)
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -80,6 +81,14 @@ in
       pkgs.e2fsprogs
       pkgs.nvidia-modprobe
     ];
+    # Not started at boot/activation, as of 2026-12-04: waydroid-nvidia
+    # v0.2.0 has no ABI profile for NVIDIA 620.x, so the release gate fails
+    # ("no exact public ABI profile", upstream issue
+    # Shiro836/waydroid-nvidia#41) and verify-active refuses every start. A
+    # failed unit during activation makes `nh os switch` abort the whole
+    # rebuild (no boot entry, no commit). Remove this line once a release
+    # supports the loaded driver and `sudo waydroid-nvidia-setup` passes.
+    wantedBy = lib.mkForce [ ];
   };
 
   assertions = [

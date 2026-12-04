@@ -15,14 +15,13 @@
   users.users.gjermund = {
     isNormalUser = true;
     home = "/home/gjermund";
-    # 0711, not the default 0700: the SDDM greeter (user "sddm") and libvirt's
-    # "qemu-libvirtd" both need to *traverse* $HOME to reach files they're
-    # otherwise granted (the omarchy greeter theme under ~/.local/share/sddm,
-    # the Windows VM disk image). That was done with per-user POSIX ACLs
-    # (modules/omarchy-hm.nix, modules/system/vm-passthrough.nix), but every
+    # 0711, not the default 0700: libvirt's "qemu-libvirtd" needs to
+    # *traverse* $HOME to reach the Windows VM disk image. (The old SDDM
+    # greeter needed the same for its theme copy; omarchy 4.6's greetd
+    # greeter doesn't.) That was done with a per-user POSIX ACL
+    # (modules/system/vm-passthrough.nix), but every
     # `nixos-rebuild switch` re-runs `chmod 0700 ~` in user activation, which
-    # recomputes the ACL mask down to `---` and silently kills those grants —
-    # the greeter then can't read Main.qml and falls back to the stock theme.
+    # recomputes the ACL mask down to `---` and silently kills that grant.
     # `o+x` (traverse, not list/read) survives any chmod and needs no ACL.
     homeMode = "0711";
     extraGroups = [

@@ -60,11 +60,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Omarchy 4 (quattro): quickshell-based shell + SDDM + zplug zsh, all
+    # Omarchy 4 (quattro): quickshell-based shell + greetd + zplug zsh, all
     # hosts. The user's Hyprland keybindings are kept via
     # modules/omarchy-hm.nix. home-manager follows is README-mandated.
     omarchy-nix = {
-      url = "github:mrosseel/omarchy-nix/9d2ce961cc0c6454b793e5c977390fe0c7c957c1";
+      url = "github:mrosseel/omarchy-nix/df88bbf294d0b0cd1b58e9229af46abc728d9bf8";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };

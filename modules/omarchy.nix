@@ -1,6 +1,6 @@
 # Omarchy 4 (quattro) shell — all hosts.
 #
-# Takes over the desktop stack: SDDM (greetd off), zplug zsh (Oh-My-Zsh off),
+# Takes over the desktop stack: greetd login screen, zplug zsh (Oh-My-Zsh off),
 # quickshell-based shell, and Hyprland config generation. The user's
 # keybindings and looknfeel are preserved via omarchy-hm.nix, which takes over
 # the hypr/hm.lua layer (loaded last — its binds win) and reuses the shared
@@ -85,9 +85,14 @@
     })
   ];
 
-  # Tier 1: display manager + zsh. The user's choices (greetd, Oh-My-Zsh) are
-  # overridden by omarchy's (SDDM, zplug).
-  services.greetd.enable = lib.mkForce false;
+  # Tier 1: zsh. Oh-My-Zsh is overridden by omarchy's zplug. The display
+  # manager is omarchy's own: since 4.6 that is greetd running the Omarchy
+  # Quickshell greeter (omarchy-nix modules/nixos/login.nix), so nothing here
+  # touches it.
+  #
+  # Podman: omarchy 4.6 turns it on for omarchy-local-ai (rootless local
+  # models). Not wanted here; Docker (modules/system/desktop.nix) stays.
+  virtualisation.podman.enable = lib.mkForce false;
   programs.zsh.ohMyZsh.enable = lib.mkForce false;
   # These also auto-add their packages/init via programs.zsh (shell.nix) —
   # zplug owns zsh. autosuggestions comes from omarchy's own zsh module;
@@ -95,14 +100,6 @@
   # after zplug, which the /etc/zshrc init can't guarantee).
   programs.zsh.autosuggestions.enable = lib.mkForce false;
   programs.zsh.syntaxHighlighting.enable = lib.mkForce false;
-
-  # Tier 1: SDDM greeter. omarchy-nix sets `theme = "omarchy"` (a NAME) but
-  # nixpkgs 25.11 dropped themePackages, and omarchy's extraPackages wiring
-  # only puts the theme in sddm's environment — never the themes dir — so the
-  # greeter silently fell back to a stock theme. The theme option accepts a
-  # full path: point it at a writable copy that follows the active omarchy
-  # theme via omarchy-sddm-sync (boot activation + theme-set hook).
-  services.displayManager.sddm.theme = lib.mkForce "${config.home-manager.users.gjermund.home.homeDirectory}/.local/share/sddm/themes/omarchy";
 
   # omarchy's HM modules keep claiming real files the old setup left on disk
   # (user-dirs.dirs, alacritty.toml, gh config.yml, ...). Live tools re-create
@@ -188,51 +185,10 @@
   # glibc and Mesa as the rest of the system, and it is in cache.nixos.org.
   # omarchy-nix is kept for its modules, not for its compositor build.
   #
-  # Three sites hardcode the flake package; all three need forcing. The fourth
-  # is the HM one (modules/omarchy-hm.nix).
+  # Three sites hardcode the flake package; all need forcing. The HM one (modules/omarchy-hm.nix).
   # ─────────────────────────────────────────────────────────────────────────
   programs.hyprland.package = lib.mkForce pkgs.hyprland;
   programs.hyprland.portalPackage = lib.mkForce pkgs.xdg-desktop-portal-hyprland;
-
-  # The greeter compositor. omarchy-nix builds this string in a `let` we can't
-  # reach, so the config file is reconstructed here (its static base + the xkb
-  # block it appends so the greeter doesn't fall back to us/qwerty) — only the
-  # Hyprland binary differs.
-  #
-  # Emitted as Lua, NOT upstream's .conf: Hyprland picks its parser from the
-  # config path's extension (config/ConfigManager.cpp), so a .conf makes the
-  # greeter print "You are using the .conf config format, support for which
-  # will be removed in Hyprland 0.57" on every login — the main session is
-  # already on hyprland.lua. Same settings as upstream's
-  # default/sddm/hyprland.conf, translated.
-  services.displayManager.sddm.settings.Wayland.CompositorCommand =
-    let
-      xkb = config.services.xserver.xkb;
-      sddmHyprlandConf = pkgs.writeText "sddm-hyprland.lua" ''
-        hl.config({
-          misc = {
-            disable_hyprland_logo = true,
-            disable_splash_rendering = true,
-            background_color = "rgb(000000)",
-            force_default_wallpaper = 0,
-            -- The greeter runs bare Hyprland (as upstream does), not via
-            -- start-hyprland: SDDM already supervises it, so the watchdog
-            -- buys nothing. Without this, 0.57 pops "started without
-            -- start-hyprland" on every boot (Compositor.cpp, NO_WATCHDOG).
-            disable_watchdog_warning = true,
-          },
-          animations = {
-            enabled = false,
-          },
-          input = {
-            kb_layout = ${builtins.toJSON xkb.layout},
-            kb_variant = ${builtins.toJSON xkb.variant},
-            kb_options = ${builtins.toJSON xkb.options},
-          },
-        })
-      '';
-    in
-    lib.mkForce "${pkgs.hyprland}/bin/Hyprland --config ${sddmHyprlandConf}";
 
   # Tier 1: xdg portal. The shared desktop.nix lists the nixpkgs
   # xdg-desktop-portal-hyprland and omarchy's HM module adds its own git build

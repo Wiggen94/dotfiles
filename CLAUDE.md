@@ -32,8 +32,8 @@ nix-config/
 ├── modules/
 │   ├── common.nix            # Thin aggregator — imports system/*.nix
 │   ├── home.nix              # Thin aggregator — imports home/*.nix
-│   ├── omarchy.nix           # Omarchy system module (SDDM, zplug, portal, app trims)
-│   ├── omarchy-hm.nix        # Omarchy HM overrides (hm.lua, shadows, SDDM sync)
+│   ├── omarchy.nix           # Omarchy system module (zplug, portal, podman off, app trims)
+│   ├── omarchy-hm.nix        # Omarchy HM overrides (hm.lua, shadows)
 │   ├── system/               # System config split by domain
 │   │   ├── nix.nix           # Nix settings, caches, overlays, nix-ld, comma
 │   │   ├── boot.nix          # Bootloader, kernel, plymouth, tmpfs, sysctl (memory mgmt owned by omarchy)
@@ -1026,7 +1026,7 @@ disabled on all hosts.
 - Alacritty (colors)
 - Starship (prompt colors)
 - GTK (Adwaita:dark base; color-scheme + Yaru icon theme via dconf)
-- SDDM greeter (recolored copy via `omarchy-sddm-sync`)
+- Login screen (omarchy's greetd + Quickshell greeter, colors via `omarchy-theme-set-splash`)
 
 Active theme state: `~/.local/state/omarchy/current/theme/`
 
@@ -1036,7 +1036,7 @@ Active theme state: `~/.local/state/omarchy/current/theme/`
 |-----------|--------|
 | Qt/KDE apps | `theming.nix` (static Catppuccin kdeglobals) |
 | GTK apps | Adwaita:dark + per-theme dconf (omarchy) |
-| SDDM | Omarchy theme (recolored per theme) |
+| Login screen | Omarchy greetd greeter (follows the theme) |
 | Plymouth | Catppuccin Mocha boot splash |
 | Neovim | Catppuccin via nixvim |
 | VSCode | Catppuccin extension |
