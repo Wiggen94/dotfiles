@@ -34,64 +34,80 @@ let
     };
   };
 
+  # Normal curitz, unchanged apart from the terminal-background colour fix.
+  curitz = pythonPackages.buildPythonApplication rec {
+    pname = "curitz";
+    version = "1.0.0";
+    format = "pyproject";
+
+    src = pkgs.fetchurl {
+      url = "https://files.pythonhosted.org/packages/7d/9b/b7d507fc7d3b717e20915e11080e37c06a25ccb9209912258b8710c87521/curitz-1.0.0.tar.gz";
+      sha256 = "0hyqcrdmmk4k75hj1190pzlj7crmzs16h89pi98yd9vz3rn5fmgv";
+    };
+
+    build-system = [
+      pythonPackages.setuptools
+      pythonPackages.setuptools-scm
+    ];
+
+    dependencies = [
+      zinolib
+      pythonPackages.dnspython
+    ];
+
+    buildInputs = [ pkgs.ncurses ];
+
+    # Tests require network access
+    doCheck = false;
+
+    # Wrap with proper ncurses/terminfo paths
+    makeWrapperArgs = [
+      "--prefix"
+      "TERMINFO_DIRS"
+      ":"
+      "${pkgs.ncurses}/share/terminfo"
+    ];
+
+    # Patch to use terminal's default background color instead of black
+    postPatch = ''
+      substituteInPlace src/curitz/cli.py \
+        --replace-fail "curses.start_color()" "curses.start_color(); curses.use_default_colors()" \
+        --replace-fail "curses.COLOR_RED, curses.COLOR_BLACK)" "curses.COLOR_RED, -1)" \
+        --replace-fail "curses.COLOR_YELLOW, curses.COLOR_BLACK)" "curses.COLOR_YELLOW, -1)" \
+        --replace-fail "curses.COLOR_CYAN, curses.COLOR_BLACK)" "curses.COLOR_CYAN, -1)" \
+        --replace-fail "curses.COLOR_GREEN, curses.COLOR_BLACK)" "curses.COLOR_GREEN, -1)"
+    '';
+
+    meta = {
+      description = "Python ncurses terminal client to Zino";
+      homepage = "https://pypi.org/project/curitz/";
+      license = pkgs.lib.licenses.asl20;
+      mainProgram = "curitz";
+    };
+  };
+
+  # curitz-ai: the same curitz plus Sikt AI correlation: an 'AI' column grouping related cases, AI status in the
+  # header, 'a' = explanation, 'g' = toggle grouping. Read-only (never writes to Zino); talks to
+  # https://llm.uninett.no/snapshot with the token in ~/.curitz/correlate.key (no token = off; CURITZ_AI=0 = off).
+  # Source of truth + tests: stamnett ai-tools repo, sources/alarm-correlate/curitz_patch/ (copy the files).
+  curitz-ai = curitz.overridePythonAttrs (old: {
+    pname = "curitz-ai";
+    patches = [ ./pkgs/curitz-ai/cli-ai-1.0.0.patch ];
+    postPatch = ''
+      cp ${./pkgs/curitz-ai/correlate.py} src/curitz/correlate.py
+    '' + old.postPatch;
+    # Renamed before the fixup phase wraps it, so the two packages do not collide in PATH.
+    postInstall = (old.postInstall or "") + ''
+      mv $out/bin/curitz $out/bin/curitz-ai
+    '';
+    meta = old.meta // { mainProgram = "curitz-ai"; };
+  });
+
 in
-pythonPackages.buildPythonApplication rec {
-  pname = "curitz";
-  version = "0.9.22";
-  format = "pyproject";
-
-  src = pkgs.fetchurl {
-    url = "https://files.pythonhosted.org/packages/6b/2a/dbeca809adf8e0e64d8473e1f2dbc2e5f6f8cba1ced3de5e54df0b7e4a96/curitz-0.9.22.tar.gz";
-    sha256 = "037njfppzifb6b2mjzp284g4p8g61jmidrsv73zgc818m9yyagy1";
-  };
-
-  build-system = [
-    pythonPackages.setuptools
-    pythonPackages.setuptools-scm
-  ];
-
-  dependencies = [
-    zinolib
-    pythonPackages.dnspython
-  ];
-
-  buildInputs = [ pkgs.ncurses ];
-
-  # Tests require network access
-  doCheck = false;
-
-  # Disable runtime dependency check - curitz specifies zinolib<1.0 but works with 1.x
-  dontCheckRuntimeDeps = true;
-
-  # Wrap with proper ncurses/terminfo paths
-  makeWrapperArgs = [
-    "--prefix"
-    "TERMINFO_DIRS"
-    ":"
-    "${pkgs.ncurses}/share/terminfo"
-  ];
-
-  # Sikt AI correlation: an 'AI' column grouping related cases, AI status in the header, 'a' = explanation,
-  # 'g' = toggle grouping. Read-only (never writes to Zino); talks to https://llm.uninett.no/snapshot with the
-  # token in ~/.curitz/correlate.key (no token = feature off). CURITZ_AI=0 disables it.
-  # Source of truth + tests: stamnett ai-tools repo, sources/alarm-correlate/curitz_patch/ (copy both files).
-  patches = [ ./pkgs/curitz-ai/cli-ai.patch ];
-
-  # Patch to use terminal's default background color instead of black
-  postPatch = ''
-    cp ${./pkgs/curitz-ai/correlate.py} src/curitz/correlate.py
-    substituteInPlace src/curitz/cli.py \
-      --replace-warn "curses.start_color()" "curses.start_color(); curses.use_default_colors()" \
-      --replace-warn "curses.COLOR_RED, curses.COLOR_BLACK)" "curses.COLOR_RED, -1)" \
-      --replace-warn "curses.COLOR_YELLOW, curses.COLOR_BLACK)" "curses.COLOR_YELLOW, -1)" \
-      --replace-warn "curses.COLOR_CYAN, curses.COLOR_BLACK)" "curses.COLOR_CYAN, -1)" \
-      --replace-warn "curses.COLOR_GREEN, curses.COLOR_BLACK)" "curses.COLOR_GREEN, -1)"
-  '';
-
-  meta = {
-    description = "Python ncurses terminal client to Zino";
-    homepage = "https://pypi.org/project/curitz/";
-    license = pkgs.lib.licenses.asl20;
-    mainProgram = "curitz";
-  };
+# Both commands: `curitz` (normal) and `curitz-ai`.
+pkgs.symlinkJoin {
+  name = "curitz-1.0.0";
+  paths = [ curitz curitz-ai ];
+  passthru = { inherit curitz curitz-ai; };
+  meta = curitz.meta;
 }

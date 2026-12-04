@@ -1,14 +1,14 @@
---- a/src/curitz/cli.py	2026-12-04 08:45:09.986388939 +0100
-+++ b/src/curitz/cli.py	2026-12-04 08:45:31.403218239 +0100
-@@ -17,6 +17,7 @@
- from curitz.timed_cache import timed_cache
- import curitz.textpad as utf8textpad
- from curitz.culistbox import listbox, BoxSize, BoxElement
+--- a/src/curitz/cli.py	2026-12-04 10:30:42.891203921 +0100
++++ b/src/curitz/cli.py	2026-12-04 10:30:42.905054819 +0100
+@@ -31,6 +31,7 @@
+ from curitz import __version__
+ from curitz.culistbox import BoxElement, BoxSize, listbox
+ from curitz.reverse_dns import ReverseResolver
 +from curitz.correlate import correlator as ai  # Sikt: AI correlation (read-only)
- from zinolib.ritz import (
-     ritz,
-     parse_tcl_config,
-@@ -42,6 +43,7 @@
+ 
+ DEFAULT_PROFILE = "default"
+ 
+@@ -62,6 +63,7 @@
  
  table_structure_no_id = (
      "{selected:1} "
@@ -16,7 +16,7 @@
      "{opstate:11} "
      "{admstate:8} "
      "{age:9} "
-@@ -52,6 +54,7 @@
+@@ -72,6 +74,7 @@
  )
  table_structure_id = (
      "{selected:1}{id:5} "
@@ -24,7 +24,7 @@
      "{opstate:11} "
      "{admstate:8} "
      "{age:9} "
-@@ -316,6 +319,20 @@
+@@ -339,6 +342,20 @@
      )
  
  
@@ -45,15 +45,15 @@
  def uiShowAttr(screen, caseid, config):
      global cases
      lines = []
-@@ -452,11 +469,15 @@
-     global cases, visible_cases, lb, cases_selected, casefilter
+@@ -476,11 +493,15 @@
+     global cases, lb, cases_selected, casefilter_re
      visible_cases = cases.keys()
-     sorted_cases = sortCases(cases, field="updated", filter=casefilter)
+     sorted_cases = sortCases(cases, casefilter_re, field="updated")
 +    ai.update(cases)
 +    sorted_cases = ai.order(list(sorted_cases))
 +    ai_tags = ai.tags()
  
-     lb.clear()
+     rows = []
      lb.heading = table_structure.format(
          id="  ID",
          selected="S",
@@ -61,7 +61,7 @@
          opstate="OpState",
          admstate="AdmState",
          router="Router",
-@@ -473,6 +494,7 @@
+@@ -497,6 +518,7 @@
                  common = {}
                  common["id"] = case.id
                  common["selected"] = "*" if case.id in cases_selected else " "
@@ -69,29 +69,31 @@
                  common["router"] = case.router
                  common["admstate"] = case.state.value[:7]
                  common["age"] = strfdelta(age, "{days:2d}d {hours:02}:{minutes:02}")
-@@ -849,10 +871,21 @@
-             update_ui = 999
-             uiShowLog(screen, lb.active.id, config)
+@@ -867,10 +889,23 @@
+             if caseid is not None:
+                 uiShowLog(screen, caseid, config)
  
 +        elif x == ord("a"):
-+            update_ui = 999
-+            uiShowAI(screen, lb.active.id, config)
++            needs_repaint = True
++            caseid = case_under_cursor(screen, lb, cases)
++            if caseid is not None:
++                uiShowAI(screen, caseid, config)
 +
 +        elif x == ord("g"):
-+            update_ui = 999
++            needs_rebuild = True
 +            ai.grouping = not ai.grouping
 +
          elif x == 12:
              # CTRL + L
-             update_ui = 999
+             needs_repaint = True
  
 +        if ai.changed():
-+            update_ui = 999
++            needs_rebuild = True
 +
          if cases_selected:
              if time.time() - selection_time > 300:
                  cases_selected_last.clear()
-@@ -878,12 +911,14 @@
+@@ -966,12 +1001,14 @@
      screen_size = BoxSize(*screen.getmaxyx())
      screen.erase()
      screen.addstr(
