@@ -273,10 +273,6 @@ def format_detail(view: dict, groups: list, final: bool, case_id, labels: dict, 
             add("Planned work (RT): " + ", ".join(map(str, g["planned_work"])), "    ")
         for e in g.get("evidence", []):
             add(e, "      ")
-    others = [g for g in groups if case_id not in g.get("case_ids", [])]
-    if others:
-        lines.append("")
-        add(f"Other groups: " + "; ".join(f"{g.get('title', '')} {g.get('case_ids')}" for g in others))
     if view.get("unavailable"):
         add("WARNING: lookups unavailable: " + ", ".join(view["unavailable"]))
     if final and view.get("final", {}).get("error"):
