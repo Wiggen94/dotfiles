@@ -1,0 +1,110 @@
+--- a/src/curitz/cli.py	2026-12-04 08:45:09.986388939 +0100
++++ b/src/curitz/cli.py	2026-12-04 08:45:31.403218239 +0100
+@@ -17,6 +17,7 @@
+ from curitz.timed_cache import timed_cache
+ import curitz.textpad as utf8textpad
+ from curitz.culistbox import listbox, BoxSize, BoxElement
++from curitz.correlate import correlator as ai  # Sikt: AI correlation (read-only)
+ from zinolib.ritz import (
+     ritz,
+     parse_tcl_config,
+@@ -42,6 +43,7 @@
+ 
+ table_structure_no_id = (
+     "{selected:1} "
++    "{ai:3}"
+     "{opstate:11} "
+     "{admstate:8} "
+     "{age:9} "
+@@ -52,6 +54,7 @@
+ )
+ table_structure_id = (
+     "{selected:1}{id:5} "
++    "{ai:3}"
+     "{opstate:11} "
+     "{admstate:8} "
+     "{age:9} "
+@@ -316,6 +319,20 @@
+     )
+ 
+ 
++def uiShowAI(screen, caseid, config):
++    global cases
++    labels = {}
++    for cid, c in cases.items():
++        labels[cid] = " ".join(str(c.get(k)) for k in ("router", "port") if c.get(k))
++    lines = ai.detail(caseid, labels, screen.getmaxyx()[1])
++    uiShowLogWindow(
++        screen,
++        "AI correlation - case {} - {}".format(caseid, ai.header()),
++        lines,
++        config,
++    )
++
++
+ def uiShowAttr(screen, caseid, config):
+     global cases
+     lines = []
+@@ -452,11 +469,15 @@
+     global cases, visible_cases, lb, cases_selected, casefilter
+     visible_cases = cases.keys()
+     sorted_cases = sortCases(cases, field="updated", filter=casefilter)
++    ai.update(cases)
++    sorted_cases = ai.order(list(sorted_cases))
++    ai_tags = ai.tags()
+ 
+     lb.clear()
+     lb.heading = table_structure.format(
+         id="  ID",
+         selected="S",
++        ai="AI",
+         opstate="OpState",
+         admstate="AdmState",
+         router="Router",
+@@ -473,6 +494,7 @@
+                 common = {}
+                 common["id"] = case.id
+                 common["selected"] = "*" if case.id in cases_selected else " "
++                common["ai"] = ai_tags.get(case.id, "")
+                 common["router"] = case.router
+                 common["admstate"] = case.state.value[:7]
+                 common["age"] = strfdelta(age, "{days:2d}d {hours:02}:{minutes:02}")
+@@ -849,10 +871,21 @@
+             update_ui = 999
+             uiShowLog(screen, lb.active.id, config)
+ 
++        elif x == ord("a"):
++            update_ui = 999
++            uiShowAI(screen, lb.active.id, config)
++
++        elif x == ord("g"):
++            update_ui = 999
++            ai.grouping = not ai.grouping
++
+         elif x == 12:
+             # CTRL + L
+             update_ui = 999
+ 
++        if ai.changed():
++            update_ui = 999
++
+         if cases_selected:
+             if time.time() - selection_time > 300:
+                 cases_selected_last.clear()
+@@ -878,12 +911,14 @@
+     screen_size = BoxSize(*screen.getmaxyx())
+     screen.erase()
+     screen.addstr(
+-        0, 0, "cuRitz version {}  -  {}".format(__version__, server), curses.A_BOLD
++        0, 0, "cuRitz version {}  -  {}   {}".format(__version__, server, ai.header())[
++            : screen_size.length - 1
++        ], curses.A_BOLD
+     )
+     screen.addstr(
+         screen_size.height - 3,
+         0,
+-        "<=>=Display attributes  m=Clear Flapping   i=Show/Hide ID   X=Restore last selection"[
++        "<=>=Display attributes  m=Clear Flapping   i=Show/Hide ID   X=Restore last selection  a=AI detail  g=AI grouping"[
+             : screen_size.length - 1
+         ],
+     )  # noqa

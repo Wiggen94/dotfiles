@@ -71,8 +71,15 @@ pythonPackages.buildPythonApplication rec {
     "${pkgs.ncurses}/share/terminfo"
   ];
 
+  # Sikt AI correlation: an 'AI' column grouping related cases, AI status in the header, 'a' = explanation,
+  # 'g' = toggle grouping. Read-only (never writes to Zino); talks to https://llm.uninett.no/snapshot with the
+  # token in ~/.curitz/correlate.key (no token = feature off). CURITZ_AI=0 disables it.
+  # Source of truth + tests: stamnett ai-tools repo, sources/alarm-correlate/curitz_patch/ (copy both files).
+  patches = [ ./pkgs/curitz-ai/cli-ai.patch ];
+
   # Patch to use terminal's default background color instead of black
   postPatch = ''
+    cp ${./pkgs/curitz-ai/correlate.py} src/curitz/correlate.py
     substituteInPlace src/curitz/cli.py \
       --replace-warn "curses.start_color()" "curses.start_color(); curses.use_default_colors()" \
       --replace-warn "curses.COLOR_RED, curses.COLOR_BLACK)" "curses.COLOR_RED, -1)" \
