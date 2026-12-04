@@ -122,9 +122,11 @@ class Correlator:
             return c
 
     def _current(self):
-        """(groups, final?) for the newest payload; [] while nothing matches it."""
+        """(groups, final?) of the latest answer. While the answer for changed cases is on its way (~0.5 s) the
+        previous one stays on screen: tags are per case id, so it is still right for the cases it knows, and the
+        column does not blink on every Zino state change."""
         with self._lock:
-            v = self._view if self._view_key == self._key else None
+            v = self._view
         if not v:
             return [], False
         if v.get("final") and v["final"].get("groups") is not None:
@@ -135,7 +137,7 @@ class Correlator:
         groups, final = self._current()
         out = {}
         for n, g in enumerate(groups[: len(LETTERS)]):
-            tag = LETTERS[n] if final else LETTERS[n].lower() + "?"
+            tag = LETTERS[n] if final and not is_rules(g) else LETTERS[n].lower() + "?"
             for cid in g.get("case_ids", []):
                 out[cid] = tag
         return out
@@ -167,7 +169,7 @@ class Correlator:
             return "AI: off (no token)" if not self.token else "AI: off"
         with self._lock:
             err, v = self._error, self._view
-            has_answer = v is not None and self._key is not None and self._view_key == self._key
+            has_answer = v is not None and self._key is not None
         if err and not has_answer:
             return f"AI: offline ({err[:40]})"
         if not has_answer:
@@ -175,9 +177,13 @@ class Correlator:
         groups, final = self._current()
         n = len(groups)
         text = f"AI: {n} group{'s' if n != 1 else ''}" if n else "AI: no correlation"
-        if not final:
+        if final and (v.get("final") or {}).get("carried"):
+            text += " (updating)"            # previous AI answer kept while the new one is computed
+        elif not final:
             status = v.get("status")
             text += " (rules; AI " + ("failed)" if status == "error" else f"pending {int(v.get('age_s', 0))}s)")
+        if err:
+            text += " (offline: showing last answer)"
         return text + ("" if self.grouping else " [ungrouped]")
 
     def detail(self, case_id, labels: dict, width: int) -> list[str]:
@@ -242,6 +248,11 @@ class Correlator:
             self._view, self._view_key, self._error, self._changed = view, key, "", True
 
 
+def is_rules(group: dict) -> bool:
+    """Rule-based group (no LLM confirmation): preliminary, or an AI grouping the service rejected."""
+    return group.get("confidence") == "heuristic"
+
+
 # ------------------------------------------------------------------ detail window text (pure)
 
 def format_detail(view: dict, groups: list, final: bool, case_id, labels: dict, width: int) -> list[str]:
@@ -255,15 +266,23 @@ def format_detail(view: dict, groups: list, final: bool, case_id, labels: dict, 
     if not view:
         return ["No AI answer yet (correlating...)."]
     mine = [(n, g) for n, g in enumerate(groups) if case_id in g.get("case_ids", [])]
-    kind = "Source: AI" if final else "Source: rules (preliminary; AI answer pending)"
     if final and view.get("final", {}).get("summary"):
         add(view["final"]["summary"])
         lines.append("")
     if not mine:
-        add(f"Case {case_id} is not correlated with other open cases ({kind.lower()}).")
+        add(f"Case {case_id} is not correlated with other open cases"
+            + ("." if final else " (rules only so far; AI answer pending)."))
     for n, g in mine:
         add(f"[{LETTERS[n] if n < len(LETTERS) else n}] {g.get('title', '')}  ({g.get('confidence', '?')})")
-        add(kind, "    ")
+        if not final:
+            source = "rules (preliminary; AI answer pending)"
+        elif is_rules(g):
+            source = "rules (the AI did not confirm this grouping)"
+        elif (view.get("final") or {}).get("carried"):
+            source = "AI (previous answer; updating)"
+        else:
+            source = "AI"
+        add("Source: " + source, "    ")
         for cid in g.get("case_ids", []):
             add(f"{'>' if cid == case_id else '-'} case {cid} {labels.get(cid, '')}".rstrip(), "    ")
         for label, key in (("Cause", "root_cause"), ("Impact", "impact"), ("Next", "next_check")):
