@@ -60,6 +60,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # CachyOS's prebuilt, CachyOS-signed EAC kernel + signed systemd-boot and
+    # nvidia-open module, for Fortnite (Easy Anti-Cheat Linux v2). Desktop
+    # only — see hosts/desktop/eac.nix. Used through overlays.default, so it
+    # builds against OUR nixpkgs (NVIDIA userspace must match the signed module).
+    cachyos-kernel = {
+      url = "github:xddxdd/nix-cachyos-kernel";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Omarchy 4 (quattro): quickshell-based shell + greetd + zplug zsh, all
     # hosts. The user's Hyprland keybindings are kept via
     # modules/omarchy-hm.nix. home-manager follows is README-mandated.
@@ -131,6 +140,7 @@
             ./hosts/desktop/hardware-configuration.nix
             ./hosts/desktop/nvidia.nix
             ./hosts/desktop/default.nix
+            ./hosts/desktop/eac.nix
             ./modules/secrets.nix
           ];
         };

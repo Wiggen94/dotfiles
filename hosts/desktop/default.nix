@@ -9,7 +9,12 @@
   imports = [
     # Waydroid + NVIDIA GPU acceleration. Desktop only: the stack needs the
     # compositor running on the NVIDIA GPU.
-    ../../modules/system/waydroid.nix
+    #
+    # OFF since 2026-12-05: desktop runs CachyOS's signed EAC kernel
+    # (./eac.nix), which is built without CONFIG_ANDROID_BINDER_IPC, and it
+    # can't be rebuilt without losing the signature. Re-enable together with
+    # dropping ./eac.nix from flake.nix.
+    # ../../modules/system/waydroid.nix
 
     # Windows VM with Intel iGPU passthrough (see module for detail).
     ../../modules/system/vm-passthrough.nix

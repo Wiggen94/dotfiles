@@ -12,8 +12,9 @@
   # Boot loader
   boot.loader.systemd-boot.enable = true;
 
-  # Use latest stable kernel
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # Use latest stable kernel. mkDefault: desktop replaces it with CachyOS's
+  # signed EAC kernel (hosts/desktop/eac.nix).
+  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
   boot.kernelModules = [ "ntsync" ];
 
   # Plymouth boot splash (Catppuccin theme)
