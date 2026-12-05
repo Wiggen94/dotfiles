@@ -43,6 +43,12 @@ appimageTools.wrapType2 {
       libgcrypt
       e2fsprogs
       gmp
+      # The launcher runs GE-Proton directly in this env, not inside Steam's
+      # runtime, and GE-Proton doesn't bundle GnuTLS: Wine's secur32/bcrypt
+      # dlopen libgnutls.so.30 from the host. Without it every HTTPS
+      # handshake from the game fails, and EAC's bootstrapper stops with
+      # "Connection to the Content Distribution Network failed! Curl Code: 35".
+      gnutls
     ];
 
   extraInstallCommands = ''

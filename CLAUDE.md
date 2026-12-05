@@ -19,7 +19,7 @@ Gjermund's NixOS configuration with Hyprland as the window manager. Supports mul
 
 | Host | GPU | Monitor | Scale | Terminal | Notes |
 |------|-----|---------|-------|----------|-------|
-| `desktop` | RTX 5070 Ti (standalone) | 5120x1440@240Hz | 1.0 | Alacritty | VRR enabled, has WiFi |
+| `desktop` | RTX 5070 Ti (standalone) | 5120x1440@240Hz | 1.0 | Alacritty | VRR enabled, has WiFi. Runs CachyOS's signed EAC kernel with Secure Boot enforced (Fortnite), see "Fortnite / Easy Anti-Cheat" |
 | `laptop` | Intel + NVIDIA (Prime) | 2560x1440@60Hz | 1.33 | Alacritty | Power management, has WiFi |
 | `sikt` | Intel (integrated) | External monitors | 1.0 (all) | Alacritty | Work laptop (Sikt), has WiFi |
 
@@ -45,7 +45,7 @@ nix-config/
 │   │   ├── users.nix         # User account, sudo, polkit, ssh agent, env vars
 │   │   ├── power.nix         # Laptop power mgmt + low-battery notifier (isLaptopHost)
 │   │   ├── neovim.nix        # programs.nixvim (LazyVim-like)
-│   │   ├── waydroid.nix      # Waydroid + NVIDIA acceleration (desktop only)
+│   │   ├── waydroid.nix      # Waydroid + NVIDIA acceleration (desktop; NOT imported since 2026-12-05, see Waydroid)
 │   │   └── packages.nix      # environment.systemPackages + custom scripts (nrs, etc.)
 │   └── home/                 # Home Manager config split by domain
 │       ├── _common.nix       # Shared helpers: per-host config + Hyprland Lua fragments (imported, not a module)
@@ -57,6 +57,7 @@ nix-config/
 │   ├── desktop/
 │   │   ├── default.nix       # Desktop-specific (games mount)
 │   │   ├── nvidia.nix        # Standalone NVIDIA config
+│   │   ├── eac.nix           # CachyOS-signed EAC kernel + Epic launcher (Fortnite)
 │   │   └── hardware-configuration.nix
 │   ├── laptop/
 │   │   ├── default.nix       # Laptop-specific (power, lid)
@@ -69,6 +70,7 @@ nix-config/
 ├── pkgs/                     # Local package definitions
 │   ├── chrome-devtools-mcp/  # Chrome DevTools MCP server (from the npm tarball)
 │   ├── 9router-search-mcp/   # 9Router web-search MCP wrapper
+│   ├── epic-games-launcher/  # Epic's official Linux launcher (AppImage, hash-pinned)
 │   └── waydroid-nvidia/      # Waydroid NVIDIA stack (host + guest + patched waydroid)
 ├── theming.nix               # Qt/KDE theming (static Catppuccin)
 ├── curseforge.nix            # CurseForge launcher (auto-updated)
@@ -107,6 +109,10 @@ The `nrs` script (`nixos-rebuild-flake`):
 to test a config by rebooting into it): it builds, shows the same diff, and
 runs `nh os boot` instead of switch — the running system is untouched until
 the next reboot.
+
+**On `desktop`, a change of EAC kernel or NVIDIA module needs `nrs --boot`.**
+The cachyos-eac module sets `system.switch.inhibitors`, so a live switch across
+kernels is refused. Ordinary changes (same kernel) still take plain `nrs`.
 
 **Automatic cleanup**: `programs.nh.clean` runs weekly, keeping 3 generations and anything from last 3 days.
 
@@ -560,6 +566,7 @@ swipe tuning (`workspace_swipe_distance` 300 → 200, `forever`,
 
 ### Gaming
 - Steam (with Gamescope integration)
+- Epic Games Launcher, official Linux build (**desktop only**, for Fortnite — see "Fortnite / Easy Anti-Cheat")
 - Lutris (wrapped to prevent glib conflicts)
 - CurseForge (auto-updated from AUR)
 - Protonup-ng (Proton-GE management)
@@ -1000,6 +1007,98 @@ from the repo root.
 
 `modules/system/vm-passthrough.nix`: the Intel iGPU (UHD 770) is passed through to a Windows 11 VM via VFIO, viewed with Looking Glass. `win-vm` starts the VM and attaches the client. Design: `docs/superpowers/specs/2026-08-11-windows-vm-gpu-passthrough-design.md`.
 
+## Fortnite / Easy Anti-Cheat (desktop)
+
+**Experimental, set up 2026-12-05.** Fortnite's Linux beta (2026-12-02) runs the
+Windows game on Proton behind **EAC Linux v2**, which only allows play when the
+whole boot chain is signed by a key on Epic's list, with Secure Boot really
+enforcing, measured into the TPM, and the kernel locked down. NixOS has no key
+on that list, so `desktop` boots **CachyOS's prebuilt, CachyOS-signed binaries**
+instead of a NixOS-built kernel. Config: `hosts/desktop/eac.nix`.
+
+### What runs
+
+- **Kernel**: `linux-cachyos-eac` (7.3.5-2 at setup), unmodified, from flake
+  input `cachyos-kernel` = `github:xddxdd/nix-cachyos-kernel` (modules
+  `cachyos-eac` + `epic-eac`, `overlays.default` so it builds against *our*
+  nixpkgs). Never re-sign, patch or rebuild it — the signature is the point.
+- **Bootloader**: CachyOS-signed systemd-boot 262.2, swapped into our systemd
+  package (`systemd-with-signed-bootloader`). It is the *only* bootloader on
+  the ESP (`EFI/systemd/` and `EFI/BOOT/BOOTX64.EFI`).
+- **NVIDIA**: CachyOS's signed `nvidia-open` module, with nixpkgs userspace at
+  the exact same version (620.73.04 at setup). `nvidia.nix`'s `.latest`
+  resolves to it through the EAC package set; upstream asserts the match, and
+  the build fails if our nixpkgs has no userspace at that version.
+- **Kernel cmdline** (appended last): `lockdown=integrity`,
+  `lsm=landlock,lockdown,yama,integrity,bpf`, `iommu.passthrough=0`
+  (overrides vm-passthrough's `iommu=pt`), `module.sig_enforce=1`,
+  `sysctl.kernel.kexec_load_disabled=1`. `integrity` never shows in
+  `/sys/kernel/security/lsm`: this kernel has no IMA/EVM, same as on CachyOS.
+- **`cpupower` override** in `eac.nix`: upstream's EAC package set tries to
+  build `cpupower` from kernel source the binary package doesn't ship; taken
+  from `linuxPackages_latest` instead (`powerManagement.cpuFreqGovernor` needs it).
+- **Epic Games Launcher**: `pkgs/epic-games-launcher/` (official AppImage,
+  hash-pinned, `appimageTools.wrapType2`). Its FHS env **must share the host
+  `/tmp`** (`privateTmp = false`, wrapType2's default): EAC's first-launch
+  installer unpacks to `/tmp` inside the sandbox and runs via `systemd-run`
+  outside it, so a private `/tmp` fails with "service installation failed with
+  203". Bump instructions are in the file.
+- **EAC service**: installed by Epic's own installer on first game launch
+  (one polkit prompt). `epic-eac` only provides nix-ld, pkexec and the
+  `/usr/local/bin` + `/usr/lib/systemd/system/sockets.target.d` directories.
+  Before that first launch, `easyanticheat_eos.socket` does not exist.
+- Fortnite itself lives at `~/games/Fortnite` (Windows build; the launcher
+  patched an existing install in place).
+
+### What it costs
+
+- No Waydroid (no binder in this kernel), no hibernation, no kexec, no
+  unsigned/out-of-tree kernel modules.
+- Kernel and NVIDIA move only when CachyOS ships and upstream bumps them
+  (`nix flake update cachyos-kernel`), and then need `nrs --boot`.
+
+### Firmware (MSI PRO B760-P WIFI DDR4, BIOS 1.J0) — done by hand, not in Nix
+
+- The **CachyOS EAC CA** (`cachyos-eac-ca.der`, SHA-256 fingerprint
+  `2DEC…36AD`, also copied to `/boot/cachyos-eac-ca.der`) was **appended** to
+  the Secure Boot `db`. MSI's and Microsoft's keys stay; PK/KEK are MSI's. No
+  owner keys, no sbctl, no lanzaboote.
+- **The board shipped with Secure Boot "enabled" but not enforcing**: it ran
+  unsigned systemd-boot and kernels, and the TPM log had zero
+  `EV_EFI_VARIABLE_AUTHORITY` events. Enforcement was switched on in the BIOS
+  Secure Boot menu (on this board it is *not* under Settings → Security or
+  Windows OS Configuration). Since then the log records the firmware
+  verifying the boot with `CN=CachyOS EAC Signing 2026 A`.
+- **Consequence**: anything unsigned no longer boots — including older NixOS
+  generations from before 2026-12-05 (7.3.6). Escape hatch: put the BIOS
+  enforcement setting back.
+- A BIOS update resets settings: re-check VT-d, the iGPU (VFIO), XMP, and
+  whether enforcement survived (run the check below).
+
+### Checking it
+
+```bash
+uname -r                                  # 7.3.5-2-cachyos-eac (or newer -cachyos-eac)
+cat /sys/kernel/security/lockdown         # none [integrity] confidentiality
+cat /sys/module/module/parameters/sig_enforce   # Y
+# firmware really verifying? must be >= 1 (0 = Secure Boot not enforcing)
+sudo nix shell nixpkgs#tpm2-tools -c tpm2_eventlog \
+  /sys/kernel/security/tpm0/binary_bios_measurements | grep -c EV_EFI_VARIABLE_AUTHORITY
+systemctl status easyanticheat_eos.socket  # exists after the first game launch
+```
+
+**Bootloader gotcha:** after a change to the signed systemd-boot that keeps the
+same version number, NixOS's installer reports it "already current" and leaves
+the old binary on the ESP. Force it with
+`sudo NIXOS_INSTALL_BOOTLOADER=1 /nix/var/nix/profiles/system/bin/switch-to-configuration boot`,
+then check it with `sbverify --cert <ca>.crt /boot/EFI/systemd/systemd-bootx64.efi`
+(`nix shell nixpkgs#sbsigntool`; `sbverify` wants the PEM `.crt` from
+`pkgs.cachyosKernels.cachyos-eac-signing-key`, not the `.der` on the ESP).
+
+**To undo:** drop `./hosts/desktop/eac.nix` from `flake.nix`, re-import
+`waydroid.nix` in `hosts/desktop/default.nix`, put BIOS enforcement back to
+off *before* rebooting into the new (unsigned) generation, then `nrs --boot`.
+
 ## Theming
 
 ### Theme System
@@ -1093,6 +1192,13 @@ Overlays live in `modules/system/nix.nix`; the wrappers in
 | OrcaSlicer | wrapper | Zink rendering for NVIDIA Wayland |
 
 ## Waydroid (Android apps, NVIDIA accelerated)
+
+> **Disabled since 2026-12-05.** `desktop` now runs CachyOS's signed EAC kernel,
+> which is built without `CONFIG_ANDROID_BINDER_IPC`, and it cannot be rebuilt
+> without losing the signature (see "Fortnite / Easy Anti-Cheat"). The
+> `waydroid.nix` import is commented out in `hosts/desktop/default.nix`; the
+> module and `pkgs/waydroid-nvidia/` are untouched. Everything below describes
+> the stack as it was, and applies again if EAC is ever dropped.
 
 **Desktop only.** The stack requires the Wayland compositor to run on the NVIDIA
 GPU, which rules out the hybrid laptop (upstream documents crashes) and the
