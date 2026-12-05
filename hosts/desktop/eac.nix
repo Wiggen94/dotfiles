@@ -40,6 +40,9 @@
   cachyos-eac.enable = true;
   services.epic-eac.enable = true;
 
+  # Epic's official Linux launcher (Fortnite installs and runs from it).
+  environment.systemPackages = [ (pkgs.callPackage ../../pkgs/epic-games-launcher { }) ];
+
   # The EAC kernel is a prebuilt binary package with no source tree, so
   # kernel-tree userspace tools can't build from it (cpupower — needed by
   # powerManagement.cpuFreqGovernor in default.nix — dies in unpackPhase).
