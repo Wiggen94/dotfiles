@@ -69,6 +69,26 @@ in
       # this config. `oauth2` is the username Gitea expects for a token used
       # as an HTTPS password.
       credential."https://git.gjermund.xyz".helper = "!f() { test \"$1\" = get && { echo username=oauth2; echo \"password=$(cat /run/secrets/gitea_token)\"; }; }; f";
+
+      # Keep the two settings that a leftover hand-written ~/.gitconfig used to
+      # provide, so deleting that file loses nothing. More importantly it must
+      # be gone: HM writes this file (~/.config/git/config) and git reads it
+      # FIRST, but ~/.gitconfig is read LAST and wins. That stale file carried
+      #
+      #     [credential]
+      #         helper =
+      #         helper = /usr/bin/git-credential-manager
+      #
+      # and an empty `helper` value RESETS the accumulated helper list. So it
+      # wiped the Gitea helper above, then added a GCM binary that does not
+      # exist on this system, and git fell through to an interactive
+      # "Username for https://git.gjermund.xyz:" / "Password:" prompt on every
+      # push — including Paperclip's agent runs, which have no TTY and so just
+      # hung or failed. Reproduced 2026-12-06 with `GIT_TRACE=1 git credential
+      # fill`: only the GCM helper ran. Deleting ~/.gitconfig makes the helpers
+      # below the only ones in play.
+      init.defaultBranch = "main";
+      credential."https://dev.azure.com".useHttpPath = true;
     };
     # GitHub repos never carry the full name or the work email: any repo with
     # a github.com remote commits as the username and GitHub's no-reply
