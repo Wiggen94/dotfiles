@@ -187,6 +187,51 @@ in
         configDirs = [ "$HOME" ];
       };
 
+      # Paperclip — the agent-orchestration dashboard (paperclipai). This is
+      # the OFFICIAL @paperclipai/mcp-server over stdio (pkgs/paperclip-mcp),
+      # not the built-in `/mcp/paperclip` OAuth endpoint: that endpoint needs a
+      # public HTTPS origin, so it is not even mounted on a `local_trusted`
+      # loopback instance (POSTing to it returns 404). The stdio server speaks
+      # to the local REST API with a board API key instead.
+      #
+      # `claude`-only, like nine-router-search: the key is a personal board
+      # token for the local instance, and wclaude (work account) has no business
+      # with the personal Paperclip. The token is not written here — the
+      # wrapper in modules/system/nix.nix reads
+      # ~/.local/state/paperclip/api-token (minted by
+      # `paperclipai token board create --never-expires`).
+      #
+      # The company ID scopes tools like paperclipListAgents without an
+      # argument; it is the local instance's only company.
+      claudeMcpServers.paperclip = {
+        command = "${pkgs.paperclip-mcp}/bin/paperclip-mcp";
+        args = [ ];
+        env = {
+          PAPERCLIP_COMPANY_ID = "1a1f576a-221a-4e88-9ebf-b760d3015b7f";
+        };
+        configDirs = [ "$HOME" ];
+      };
+
+      # Gitea (git.gjermund.xyz) — repos, issues and pull requests for the
+      # self-hosted Forgejo/Gitea instance. Official `gitea-mcp-server` from
+      # nixpkgs, stdio transport.
+      #
+      # `claude`-only for the same reason as the two above: it points at the
+      # personal instance and needs the personal token.
+      #
+      # The token is read by a wrapper from the sops secret
+      # /run/secrets/gitea_token (modules/secrets.nix) so it never lands in
+      # .claude.json. If the secret is absent the server starts unauthenticated
+      # and only public repositories are readable.
+      claudeMcpServers.gitea = {
+        command = "${pkgs.gitea-mcp-auth}/bin/gitea-mcp-auth";
+        args = [ ];
+        env = {
+          GITEA_HOST = "https://git.gjermund.xyz";
+        };
+        configDirs = [ "$HOME" ];
+      };
+
       assertions = [
         {
           assertion = lib.all (s: s.command != "") (lib.attrValues cfg);

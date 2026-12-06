@@ -190,6 +190,63 @@
       });
     })
 
+    # Paperclip MCP server (pkgs/paperclip-mcp). Overlaid for the same reason
+    # as 9router-search-mcp above: modules/home/claude-mcp.nix points at it by
+    # absolute store path.
+    #
+    # The official npm package needs PAPERCLIP_API_URL + PAPERCLIP_API_KEY in
+    # its environment. The key is a board API token minted by
+    # `paperclipai token board create`; it lives in
+    # ~/.local/state/paperclip/api-token rather than in .claude.json, so a
+    # hand-edited config file never carries the credential. The wrapper only
+    # exports it when the file exists; if it is missing, pass through anyway
+    # and let the server print its own "Missing PAPERCLIP_API_KEY" error,
+    # which is clearer than a wrapper error.
+    (final: prev: {
+      paperclip-mcp = prev.writeShellScriptBin "paperclip-mcp" ''
+        #!/usr/bin/env bash
+        set -euo pipefail
+
+        export PAPERCLIP_API_URL="''${PAPERCLIP_API_URL:-http://127.0.0.1:3100}"
+        tokenFile="''${PAPERCLIP_API_TOKEN_FILE:-$HOME/.local/state/paperclip/api-token}"
+        if [ -z "''${PAPERCLIP_API_KEY:-}" ] && [ -s "$tokenFile" ]; then
+          export PAPERCLIP_API_KEY="$(tr -d '\n' < "$tokenFile")"
+        fi
+
+        exec ${final.paperclip-mcp-unwrapped}/bin/paperclip-mcp "$@"
+      '';
+    })
+
+    # The unwrapped package build (pkgs/paperclip-mcp), kept under its own name
+    # so the wrapper above can exec it without recursing on itself.
+    (final: prev: {
+      paperclip-mcp-unwrapped = final.callPackage ../../pkgs/paperclip-mcp { };
+    })
+
+    # Gitea MCP server for the self-hosted instance (git.gjermund.xyz),
+    # wrapped so the personal access token comes from the sops secret
+    # /run/secrets/gitea_token (modules/secrets.nix) instead of sitting in
+    # .claude.json. Same wrapper pattern as github-mcp-server-auth below.
+    #
+    # gitea-mcp-server reads GITEA_ACCESS_TOKEN or GITEA_ACCESS_TOKEN_FILE. We
+    # use the file form: the sops secret already is a file, so nothing has to
+    # be read into the environment of a long-lived process. If the secret is
+    # missing, run unauthenticated — the server then only sees public repos,
+    # which is clearer than a wrapper error.
+    (final: prev: {
+      gitea-mcp-auth = prev.writeShellScriptBin "gitea-mcp-auth" ''
+        #!/usr/bin/env bash
+        set -euo pipefail
+
+        tokenFile="''${GITEA_TOKEN_FILE:-/run/secrets/gitea_token}"
+        if [ -z "''${GITEA_ACCESS_TOKEN:-}" ] && [ -s "$tokenFile" ]; then
+          export GITEA_ACCESS_TOKEN_FILE="$tokenFile"
+        fi
+
+        exec ${prev.gitea-mcp-server}/bin/gitea-mcp "$@"
+      '';
+    })
+
     # GitHub MCP server wrapped so the auth token is injected as the env var it
     # requires, instead of sitting in plaintext in .claude.json. Overlaid for the
     # same reason as the servers above: the Home Manager side

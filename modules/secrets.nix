@@ -33,6 +33,16 @@
           group = "users";
           mode = "0400";
         };
+        # Gitea personal access token for git.gjermund.xyz, read by the
+        # gitea-mcp-auth wrapper (modules/system/nix.nix) so the Gitea MCP
+        # server never carries it in .claude.json. Mint it in Gitea:
+        # Settings → Applications → Generate New Token (scopes: read/write on
+        # repository, issue, and user as needed).
+        gitea_token = {
+          owner = "gjermund";
+          group = "users";
+          mode = "0400";
+        };
       }
       # curitz Zino config at ~/.ritz.tcl — desktop only (needs EduVPN to
       # reach hugin; curitz isn't installed on the laptops).

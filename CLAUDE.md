@@ -70,6 +70,7 @@ nix-config/
 ├── pkgs/                     # Local package definitions
 │   ├── chrome-devtools-mcp/  # Chrome DevTools MCP server (from the npm tarball)
 │   ├── 9router-search-mcp/   # 9Router web-search MCP wrapper
+│   ├── paperclip-mcp/        # Paperclip MCP server (official npm package + lockfile)
 │   ├── epic-games-launcher/  # Epic's official Linux launcher (AppImage, hash-pinned)
 │   └── waydroid-nvidia/      # Waydroid NVIDIA stack (host + guest + patched waydroid)
 ├── theming.nix               # Qt/KDE theming (static Catppuccin)
@@ -811,6 +812,8 @@ Declared servers:
 | `mcp-nixos` | NixOS/HM option + package lookup | nixpkgs `mcp-nixos`; fully local, no network |
 | `github` | GitHub API (issues, PRs, actions) | read-only; auth via the `github-mcp-server-auth` wrapper below |
 | `pdfcraft`, `wordcraft`, `gridcraft`, `figcraft`, `deckcraft` | ArtCraft apps (`<app>-cli mcp`) | from `programs.craftapps.mcp.servers`, registered in `modules/system/craftapps.nix`; enabling another app there adds its server |
+| `paperclip` | Paperclip agent-orchestration dashboard | official `@paperclipai/mcp-server` (`pkgs/paperclip-mcp`); `claude` only — see "Paperclip" |
+| `gitea` | Gitea repos/issues/PRs on git.gjermund.xyz | nixpkgs `gitea-mcp-server` via the `gitea-mcp-auth` wrapper; `claude` only |
 
 **codegraph auto-init**: `modules/home/claude-codegraph.nix` adds a
 `SessionStart` hook (matcher `startup`) to both `~/.claude/settings.json` and
@@ -850,6 +853,128 @@ secret to duplicate. Pass `--read-only` to drop write tools; widen the args
   `defaultProvider`/`defaultModel`), so a Nix-managed copy would fight that
   the same way `monitors.lua` used to (see "monitors.lua is now
   self-updating"). Run `pi`, `/model`, pick a `9router/route-*` model, Ctrl+S.
+
+## Paperclip (agent orchestration)
+
+[Paperclip](https://github.com/paperclipai/paperclip) — the dashboard for
+running a team of agents as tasks/org-chart/budgets. Installed 2026-12-06 as a
+**local, loopback-only instance**:
+
+| What | Where |
+|------|-------|
+| CLI | `~/.local/bin/paperclipai` — managed install, payloads in `~/.paperclip/cli` (`npx paperclipai install`, `paperclipai update [--rollback]`) |
+| Instance | `~/.paperclip/instances/default/` (config, embedded Postgres on 54329, logs, secrets) |
+| Dashboard | <http://127.0.0.1:3100> |
+| Service | `systemctl --user status paperclipai` (installed by `onboard --install-service`) |
+
+It is **not** Nix-managed — do not add it to `environment.systemPackages`.
+Paperclip is a Node app that rewrites its own config and data constantly (the
+same reason `monitors.lua` and `.claude.json` are activations, not
+`home.file`). Rebuild-safe parts *are* Nix-managed: the MCP server package and
+its wrapper (below).
+
+### Mode: `local_trusted`, loopback
+
+- **No login**: the board operator is implicitly trusted. Agent processes are
+  excluded from that trust (Paperclip checks the requesting process on Linux),
+  so agents use their own run credentials.
+- **Assistant MCP (`/mcp/paperclip`) is NOT mounted.** That endpoint builds
+  its OAuth resource URL from `PAPERCLIP_PUBLIC_URL` and requires HTTPS (or
+  loopback HTTP *for an OAuth issuer*); with neither set,
+  `publicMcpConfig()` returns null and the route 404s. The `mcp setup`
+  instructions in the UI therefore do not apply to this install. Use the
+  official stdio server instead — that is what the `paperclip` MCP entry does.
+- To make the instance reachable elsewhere later, switch to
+  `authenticated` + `private` (`paperclipai configure`), bind `tailnet`/`lan`,
+  allowlist the hostname (`paperclipai allowed-hostname`), and set
+  `PAPERCLIP_PUBLIC_URL` to an HTTPS origin. `local_trusted` must not be
+  exposed on a network.
+
+### The `paperclip` MCP server (`claude` only)
+
+`pkgs/paperclip-mcp` builds the official npm package
+`@paperclipai/mcp-server` (lockfile next to it; `dist/` is prebuilt in the
+tarball). The `paperclip-mcp` overlay in `modules/system/nix.nix` wraps it to
+export `PAPERCLIP_API_URL=http://127.0.0.1:3100` and to read the board API
+token from **`~/.local/state/paperclip/api-token`** — a runtime file, not a
+sops secret, because it is minted by the CLI, not by this repo. If the file is
+missing the server fails with its own "Missing PAPERCLIP_API_KEY", which is
+the intended behavior (and means you deleted the token).
+
+Mint/rotate the token with:
+
+```sh
+paperclipai token board create --name nix-claude-mcp --never-expires --json \
+  | python3 -c 'import json,sys;print(json.load(sys.stdin)["key"]["token"],end="")' \
+  > ~/.local/state/paperclip/api-token
+chmod 600 ~/.local/state/paperclip/api-token
+```
+
+Then restart Claude Code. `PAPERCLIP_COMPANY_ID` in `modules/home/claude-mcp.nix`
+is the local instance's single company ID — it saves passing `companyId` to
+every tool. If the company is recreated, update that constant.
+
+Note the stdio server's tool names differ from the hosted OAuth endpoint's:
+they are `paperclipListIssues` / `paperclipGetIssue` / `paperclipCreateIssue`
+(REST-API-shaped, ~44 tools), **not** the 38 `paperclip_*` tools the docs
+describe. There is no `paperclip_connection`; use `paperclipListProjects` or
+`paperclipListAgents` to confirm what is wired.
+
+### Agents on `claude_local` → 9Router
+
+The local agent's Claude Code must reach the 9Router combo, since there is no
+Anthropic subscription behind this instance. Two ways to supply it:
+
+1. **Adapter env (used here).** `adapterConfig.env` with
+   `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, and an `ANTHROPIC_AUTH_TOKEN`
+   **secret ref** to the company secret `9router_api_key` (created via
+   `paperclipai secrets create --value-env …`). The value lives in Paperclip's
+   `local_encrypted` store, never in agent config.
+2. **AI connection.** `POST /api/companies/<id>/ai-connections` with
+   `routing.kind = "gateway"`. **This cannot express 9Router today**: gateway
+   URLs must be HTTPS, and 9Router is plain HTTP on `192.168.0.182:20128`
+   (the `9router.gjermund.xyz` name resolves there but nothing serves TLS).
+   The instance rejects it with "Enter an HTTPS base URL…". Once 9Router has
+   TLS in front (or the endpoint moves behind an HTTPS reverse proxy), the
+   connection form also gives per-agent model pickers and usage tracking.
+
+The agent was created with `runner: "legacy"` + `engine: "cli"`, i.e. the
+classic Claude CLI adapter rather than Paperclip Runner/ACP. ACP's bundled
+`claude-agent-acp` is not on `PATH` under the systemd unit, and the CLI lane
+also picks up the host's `~/.local/bin/claude` directly. `effort: "high"`,
+`dangerouslySkipPermissions: true` (required in headless `--print` mode).
+
+### Gitea as the repo host
+
+Projects bind repositories through
+`POST /api/projects/<id>/workspaces` with `sourceType: "git_repo"` and a
+`repoUrl` — **any HTTP(S) git URL works**, so gitea needs no connector of its
+own. Two things had to be true for the clone to succeed:
+
+1. **The repo must exist.** The first smoke test pointed at
+   `git.gjermund.xyz/gjermund/nix-config`, which does not (nix-config's remote
+   is `github.com/Wiggen94/dotfiles`). Paperclip reports the whole git clone
+   error on the issue, so read it rather than guessing.
+2. **git must be able to authenticate non-interactively.**
+   `programs.git.settings.credential."https://git.gjermund.xyz".helper` is a
+   scoped inline helper that prints `username=oauth2` and the token from
+   `/run/secrets/gitea_token` (the `gitea_token` sops secret). Paperclip's
+   workspace provider shells out to `git clone` as this user, so it inherits
+   this config. Without it, a private repo fails with `Repository not found`.
+
+The helper is scoped to that host on purpose: GitHub keeps its `gh auth
+git-credential` helper and SSH, and nothing else changes. Gitea wants the
+literal username `oauth2` with a personal access token as the password.
+
+### The `gitea` MCP server (`claude` only)
+
+nixpkgs `gitea-mcp-server`, stdio, host `https://git.gjermund.xyz`. The
+`gitea-mcp-auth` overlay wrapper exports `GITEA_ACCESS_TOKEN_FILE` =
+`/run/secrets/gitea_token` (sops), so the token stays out of `.claude.json`.
+If the secret is missing the server starts unauthenticated and sees only public
+repos — a clearer failure than a wrapper error. Token minted in Gitea:
+*Settings → Applications → Generate New Token*; it is the same token the git
+credential helper uses.
 
 ## Web Search (9Router MCP server)
 
@@ -1000,6 +1125,11 @@ in `.sops.yaml`. After adding a host's key there, run
 from the repo root.
 
 - `9router_api_key` — bearer token for the routed `claude`; on every host.
+- `gitea_token` — Gitea personal access token for `git.gjermund.xyz`. Read by
+  the `gitea-mcp-auth` MCP wrapper and by the git credential helper
+  (`programs.git.settings` → `https://git.gjermund.xyz`), which is what lets
+  Paperclip clone private repos from the instance. Mint at
+  *Settings → Applications → Generate New Token*.
 - `ritz_tcl` → `~/.ritz.tcl` (curitz Zino config) — **desktop only**
   (`lib.optionalAttrs (hostName == "desktop")`).
 
@@ -1038,7 +1168,10 @@ instead of a NixOS-built kernel. Config: `hosts/desktop/eac.nix`.
   build `cpupower` from kernel source the binary package doesn't ship; taken
   from `linuxPackages_latest` instead (`powerManagement.cpuFreqGovernor` needs it).
 - **Epic Games Launcher**: `pkgs/epic-games-launcher/` (official AppImage,
-  hash-pinned, `appimageTools.wrapType2`). Its FHS env **must share the host
+  hash-pinned, `appimageTools.wrapType2`, plus `gnutls` in the env because
+  GE-Proton dlopens the host's `libgnutls.so.30` for Wine's TLS). It runs
+  Fortnite on its own GE-Proton (`~/.local/share/com.epicgames.eglv2/compat/`),
+  not Steam's runtime. Its FHS env **must share the host
   `/tmp`** (`privateTmp = false`, wrapType2's default): EAC's first-launch
   installer unpacks to `/tmp` inside the sandbox and runs via `systemd-run`
   outside it, so a private `/tmp` fails with "service installation failed with
@@ -1060,15 +1193,29 @@ instead of a NixOS-built kernel. Config: `hosts/desktop/eac.nix`.
 ### Firmware (MSI PRO B760-P WIFI DDR4, BIOS 1.J0) — done by hand, not in Nix
 
 - The **CachyOS EAC CA** (`cachyos-eac-ca.der`, SHA-256 fingerprint
-  `2DEC…36AD`, also copied to `/boot/cachyos-eac-ca.der`) was **appended** to
-  the Secure Boot `db`. MSI's and Microsoft's keys stay; PK/KEK are MSI's. No
-  owner keys, no sbctl, no lanzaboote.
+  `2DEC…36AD`, RSA-4096, also copied to `/boot/cachyos-eac-ca.der`) is in the
+  Secure Boot `db`, next to MSI's and Microsoft's keys; PK/KEK are MSI's. No
+  owner keys, no sbctl, no lanzaboote. **Fortnite reached the lobby with this
+  on 2026-12-05.**
+- **How it got there, and the trap:** BIOS Secure Boot key management →
+  *Restore Factory Keys*, then *Authorized Signatures (db)* → **Append** →
+  `cachyos-eac-ca.der` → file type **Public Key Certificate**. A first attempt
+  ended up enrolling the CA's *leaf* `CN=CachyOS EAC Signing 2026 A`
+  (RSA-2048, `7454…DB81`) instead — e.g. via "Enroll EFI Image" on the signed
+  bootloader. The firmware then logs the leaf as the boot authority, and EAC
+  refuses with "This game only recognizes the Secure Boot keys of supported
+  Linux distributions". With the leaf in `db`, appending the CA alone isn't
+  enough (the firmware keeps matching the leaf), hence the factory reset first.
+  Check what's enrolled (no root needed):
+  `cat /sys/firmware/efi/efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f | tail -c +5 > db.esl && nix shell nixpkgs#efitools -c sig-list-to-certs db.esl cert`,
+  then `openssl x509 -inform DER -in cert-N.der -noout -subject -issuer` —
+  the CachyOS entry must be issued by *itself*.
 - **The board shipped with Secure Boot "enabled" but not enforcing**: it ran
   unsigned systemd-boot and kernels, and the TPM log had zero
   `EV_EFI_VARIABLE_AUTHORITY` events. Enforcement was switched on in the BIOS
   Secure Boot menu (on this board it is *not* under Settings → Security or
-  Windows OS Configuration). Since then the log records the firmware
-  verifying the boot with `CN=CachyOS EAC Signing 2026 A`.
+  Windows OS Configuration; newer MSI firmware calls it *Secure Boot Preset →
+  Maximum Security*, older *Image Execution Policy → Deny Execute*).
 - **Consequence**: anything unsigned no longer boots — including older NixOS
   generations from before 2026-12-05 (7.3.6). Escape hatch: put the BIOS
   enforcement setting back.

@@ -58,6 +58,17 @@ in
         ssh.program = "/run/current-system/sw/bin/op-ssh-sign";
       };
       commit.gpgsign = true;
+      # Gitea (git.gjermund.xyz) HTTPS auth. The personal access token comes
+      # from the sops secret /run/secrets/gitea_token (modules/secrets.nix) at
+      # clone time, so no credential is stored in this repo or in
+      # ~/.git-credentials. Scoped to the host: GitHub keeps its gh helper and
+      # SSH, and the work hosts keep theirs.
+      #
+      # This is what lets Paperclip's workspace provider clone private repos
+      # from the instance: it runs `git clone` as this user, so it inherits
+      # this config. `oauth2` is the username Gitea expects for a token used
+      # as an HTTPS password.
+      credential."https://git.gjermund.xyz".helper = "!f() { test \"$1\" = get && { echo username=oauth2; echo \"password=$(cat /run/secrets/gitea_token)\"; }; }; f";
     };
     # GitHub repos never carry the full name or the work email: any repo with
     # a github.com remote commits as the username and GitHub's no-reply
