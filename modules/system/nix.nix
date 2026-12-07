@@ -190,6 +190,29 @@
       });
     })
 
+    # discord 1.0.171 ships Discord's new host updater, which only loads the
+    # Nix-provided modules when build_info.json sets disableUpdater +
+    # localModulesRoot. Without them it dies at launch with "Cannot find module
+    # 'discord_desktop_core'" (exit 0, no window). Fixed upstream in
+    # NixOS/nixpkgs#596428 (merged 2026-12-02); drop this overlay once
+    # nixos-unstable carries it — i.e. once build_info.json in the unwrapped
+    # package already contains localModulesRoot.
+    (final: prev: {
+      discord = prev.discord.override {
+        unwrappedDiscord = prev.discord.unwrappedDiscord.overrideAttrs (old: {
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ final.jq ];
+          postInstall = (old.postInstall or "") + ''
+            for app in $out/opt/*/; do
+              jq --arg root "''${app}modules" \
+                '. + { disableUpdater: true, localModulesRoot: $root }' \
+                "$app/resources/build_info.json" > build_info.json
+              install -m444 build_info.json "$app/resources/build_info.json"
+            done
+          '';
+        });
+      };
+    })
+
     # Paperclip MCP server (pkgs/paperclip-mcp). Overlaid for the same reason
     # as 9router-search-mcp above: modules/home/claude-mcp.nix points at it by
     # absolute store path.
