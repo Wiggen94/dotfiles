@@ -653,8 +653,10 @@ in
   '';
 
   # Pyprland scratchpads — kept on every host (pypr runs alongside omarchy's
-  # shell; SUPER+Y/Shift+Y are part of the user's keybinding set in hm.lua)
-  xdg.configFile."hypr/pyprland.toml".text = ''
+  # shell; SUPER+Y/Shift+Y are part of the user's keybinding set in hm.lua).
+  # pypr 3.x reads ~/.config/pypr/config.toml; the old hypr/pyprland.toml
+  # location still loads but raises a "Config at legacy location" notification.
+  xdg.configFile."pypr/config.toml".text = ''
     [pyprland]
     plugins = ["scratchpads", "magnify"]
 
