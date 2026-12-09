@@ -1251,6 +1251,52 @@ in
         fi
       fi
 
+      # Auto-update Epic Games Launcher (skip in silent mode, same reason as
+      # CurseForge above: silent means "build only, touch no git state").
+      #
+      # Only on desktop: the package is imported by hosts/desktop/eac.nix, so
+      # prefetching the 170 MB AppImage just to hash it on a laptop would be
+      # pure waste. A laptop bump would also be harmless but pointless.
+      #
+      # Epic's stable installer URL 302s to the newest build, so both the
+      # version AND the build tag come out of the Location header:
+      #   .../Builds/EGLv2/<version>%2B<build>/Linux/EpicGamesLauncher-x86_64.AppImage
+      # (`%2B` is a URL-encoded `+`; the two fields are split apart for the
+      # file, which keeps `version` and `build` as separate attributes.)
+      if [ "$SILENT" = false ] && [ "$(hostname)" = "desktop" ]; then
+        echo "Checking for Epic Games Launcher updates..."
+        EGL_FILE="$CONFIG_DIR/pkgs/epic-games-launcher/default.nix"
+        if [ -f "$EGL_FILE" ]; then
+          EGL_TAG=$(${pkgs.curl}/bin/curl -sIL \
+            "https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.AppImage" |
+            ${pkgs.gnugrep}/bin/grep -i '^location:' | tail -1 | tr -d '\r' |
+            ${pkgs.gnused}/bin/sed -nE 's#.*/Builds/EGLv2/([^/]+)/Linux/.*#\1#p' || true)
+          if [ -n "$EGL_TAG" ]; then
+            EGL_VERSION=$(echo "$EGL_TAG" | ${pkgs.gnused}/bin/sed 's/%2B.*//')
+            EGL_BUILD=$(echo "$EGL_TAG" | ${pkgs.gnused}/bin/sed 's/.*%2B//')
+            CURRENT_EGL=$(grep 'version = "' "$EGL_FILE" | ${pkgs.gnused}/bin/sed 's/.*version = "\(.*\)";/\1/')
+            if [ "$EGL_VERSION" != "$CURRENT_EGL" ]; then
+              echo "Epic Games Launcher update available: $CURRENT_EGL -> $EGL_VERSION+$EGL_BUILD"
+              EGL_URL="https://content-download-egs.distro.on.epicgames.com/Builds/EGLv2/''${EGL_VERSION}%2B''${EGL_BUILD}/Linux/EpicGamesLauncher-x86_64.AppImage"
+              # SRI hash from the store, not nix-prefetch-url: the file's
+              # `hash` field is SRI base64, and this writes the same form back.
+              EGL_HASH=$(nix store prefetch-file --json "$EGL_URL" 2>/dev/null |
+                ${pkgs.jq}/bin/jq -r '.hash // empty' || true)
+              if [ -n "$EGL_HASH" ]; then
+                ${pkgs.gnused}/bin/sed -i "s/version = \".*\";/version = \"$EGL_VERSION\";/" "$EGL_FILE"
+                ${pkgs.gnused}/bin/sed -i "s/build = \".*\";/build = \"$EGL_BUILD\";/" "$EGL_FILE"
+                ${pkgs.gnused}/bin/sed -i "s|hash = \".*\";|hash = \"$EGL_HASH\";|" "$EGL_FILE"
+                echo "Epic Games Launcher updated to $EGL_VERSION+$EGL_BUILD"
+              else
+                echo "Warning: could not hash the new Epic Games Launcher build; leaving $CURRENT_EGL in place."
+              fi
+            else
+              echo "Epic Games Launcher is up to date ($EGL_VERSION)"
+            fi
+          fi
+        fi
+      fi
+
       # Detect hostname to select the correct flake output
       HOSTNAME=$(hostname)
 
