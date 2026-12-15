@@ -431,6 +431,62 @@ PYEOF
       || { echo "Panel.qml connectedWifiNetwork patch failed to apply" >&2; exit 1; }
 
   '';
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Titlebars plugin, carried forward past omarchy-nix's 0.7.2 pin.
+  # ─────────────────────────────────────────────────────────────────────────
+  # 0.7.2 crashes Hyprland (SIGSEGV → SIGABRT via the watchdog handler) when a
+  # client drops its xdg_toplevel before its zxdg_toplevel_decoration_v1 —
+  # omarchyWantsServerDecorations() iterated PROTO::xdgDecoration->m_decorations
+  # and called CXDGToplevelResource::fromResource() on the stale key, reading
+  # cleared user_data. Backtrace from the 2026-12-15 core dump:
+  #   CXDGToplevelResource::fromResource  (Hyprland)
+  #   omarchyWantsServerDecorations       (titlebars.so + 0x6e7a3)
+  #   COmarchyFloatingHyprBar::draw       (titlebars.so + 0x55520)
+  #   IHyprRenderer::makeSnapshotFBE ← CWindow::unmapWindow ← wl_client_destroy
+  # Upstream fixed exactly this in v0.7.3 (#35): it looks the window's own live
+  # xdg_toplevel resource up instead of iterating the map.
+  #
+  # omarchy-nix still pins 0.7.2 at HEAD (b91f43b, and the Arch omarchy-pkgs
+  # PKGBUILD is on 0.7.4/8), so the fix is carried here. Built against
+  # pkgs.hyprland — the compositor the session actually runs (modules/omarchy.nix
+  # mkForces programs.hyprland.package to it) — rather than omarchy-nix's own
+  # flake build, matching everything else in this file.
+  #
+  # Drop this block when omarchy-nix's packages/omarchy-hyprland-titlebars.nix
+  # declares a version >= 0.7.3.
+  titlebarsUpstream = inputs.omarchy-nix + "/packages/omarchy-hyprland-titlebars.nix";
+  titlebarsVersion = "0.7.4";
+  titlebars = (pkgs.callPackage titlebarsUpstream { hyprland = pkgs.hyprland; }).overrideAttrs (o: {
+    version = titlebarsVersion;
+    src = pkgs.fetchFromGitHub {
+      owner = "omacom";
+      repo = "omarchy-hyprland-titlebars";
+      tag = "v${titlebarsVersion}";
+      # Regenerate with: nix hash convert --to sri --hash-algo sha256 \
+      #   $(nix-prefetch-url --unpack https://github.com/omacom/omarchy-hyprland-titlebars/archive/refs/tags/v<ver>.tar.gz)
+      hash = "sha256-dDeuwS5SNIgst/1QZt0ODJAHJYfAWHsWmgdLawtKix4=";
+    };
+  });
+
+  # default/hypr/workspace-modes.lua hardcodes the plugin path: upstream's copy
+  # says /usr/lib/omarchy-hyprland-titlebars/titlebars.so and omarchy-nix
+  # rewrites it at build time. Redo that rewrite from the pinned input, pointing
+  # at the 0.7.4 build above.
+  #
+  # This has to replace the WHOLE default/hypr tree, not the one file: HM gives
+  # a recursive directory entry priority over a nested file entry, so a
+  # `home.file."…/default/hypr/workspace-modes.lua"` override is silently
+  # dropped and the 0.7.2 path survives (verified against a built
+  # home-manager-generation). Only workspace-modes.lua differs from what
+  # omarchy-nix's own defaultHypr emits; hermes.lua is the stub below.
+  defaultHypr = pkgs.runCommand "omarchy-default-hypr" { } ''
+    cp -r --no-preserve=mode ${inputs.omarchy-nix}/default/hypr $out
+    substituteInPlace $out/workspace-modes.lua \
+      --replace-fail /usr/lib/omarchy-hyprland-titlebars/titlebars.so ${titlebars.pluginPath}
+    grep -q 'omarchy-hyprland-titlebars-0.7.4' $out/workspace-modes.lua \
+      || { echo "workspace-modes.lua titlebars path patch failed to apply" >&2; exit 1; }
+  '';
 in
 {
   # ─────────────────────────────────────────────────────────────────────────
@@ -797,6 +853,14 @@ in
     lib.mkIf (!builtins.pathExists "${inputs.omarchy-nix}/default/hypr/apps/hermes.lua") {
       text = "-- nix-config stub: Hermes is not packaged by omarchy-nix.\n";
     };
+
+  # See the titlebars block in the let above: 0.7.2 segfaults on unmap. This
+  # shadow carries the same tree omarchy-nix deploys, with only the titlebars
+  # path changed.
+  home.file.".local/share/omarchy/default/hypr" = lib.mkForce {
+    source = defaultHypr;
+    recursive = true;
+  };
 
   # ─────────────────────────────────────────────────────────────────────────
   # Menu: hide the "Learn" category (manual/wiki webapp links; Super+K still
