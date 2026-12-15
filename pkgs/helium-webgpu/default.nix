@@ -20,24 +20,56 @@
 # /run/opengl-driver is the NixOS path to the enabled Vulkan ICD set (Mesa +
 # NVIDIA), so this stays correct per host.
 #
-# --disable-gpu-sandbox is part of the fix, not an extra. With the default GPU
-# sandbox the adapter is NULL even with the variables above (and stock nixpkgs
-# Chromium fails the same way, so this is not Helium-specific): the sandboxed GPU
-# process cannot bring up the NVIDIA Vulkan device. Both halves are required —
-# vars without the flag and the flag without vars each still yield NULL. The
-# renderer sandbox and the rest of the process tree are unaffected; only the GPU
-# process is unsandboxed.
+# --disable-gpu-sandbox used to be part of the fix, not an extra: with the
+# default GPU sandbox the adapter was NULL even with the variables above (and
+# stock nixpkgs Chromium failed the same way, so it was not Helium-specific —
+# the sandboxed GPU process could not bring up the NVIDIA Vulkan device).
+# Dropped 2026-12-15: the current Helium/NVIDIA pairing no longer needs it.
+# Re-add it, and re-run the requestAdapter() check above, if WebGPU starts
+# returning SwiftShader or NULL again.
 #
 # share/ (helium.desktop + icons) is carried over with Exec= pointed at this
 # wrapper. Without it helium.desktop doesn't exist, so the mimeapps defaults
 # naming it resolve to nothing and links fall through to Zen.
+#
+# ## The ozone flag is NOT passed through to upstream's launcher
+#
+# helium.nix (upstream flake) bakes this into the *makeWrapper* argv:
+#
+#   --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto}}"
+#
+# In a makeWrapper argument that is an unexpanded literal: no shell ever runs
+# it, so the flag handed to helium is the whole `${NIXOS_OZONE_WL:+...}` text
+# rather than a flag or nothing. With NIXOS_OZONE_WL set (this config sets it)
+# helium receives that string as a *second target*, and Chromium's headless
+# mode rejects any extra positional:
+#
+#   ERROR:chrome/app/chrome_main.cc:204] Multiple targets are not supported in headless mode.
+#
+# It exits before opening the DevTools port. Anything that drives Helium as a
+# headless CDP browser then fails — Rusty Teams signs in exactly that way and
+# reports "chrome did not open debugging port 9222 within 20s".
+#
+# Fix here rather than upstream: call the un-wrapped upstream launcher
+# (opt/helium/helium-wrapper), which sets its own LD_LIBRARY_PATH but adds no
+# flags. It is the script that upstream's `bin/helium` wrapper ends up
+# exec'ing anyway, so nothing else about the launch changes.
 { lib, writeShellScript, runCommand, heliumBrowser, pciutils }:
 
 let
+  # Upstream's stock launcher: environment only, `exec .../helium "$@"`.
+  upstreamLauncher = "${heliumBrowser}/opt/helium/helium-wrapper";
+  # The flake's own wrapper, kept only when the layout above ever moves.
+  launcher =
+    if builtins.pathExists upstreamLauncher then
+      upstreamLauncher
+    else
+      "${heliumBrowser}/bin/helium";
+
   wrapper = writeShellScript "helium" ''
     export LD_LIBRARY_PATH="/run/opengl-driver/lib:${lib.getLib pciutils}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     export VK_ICD_FILENAMES="/run/opengl-driver/share/vulkan/icd.d"
-    exec ${heliumBrowser}/bin/helium --disable-gpu-sandbox "$@"
+    exec ${launcher} "$@"
   '';
 in
 runCommand "helium" { } ''
