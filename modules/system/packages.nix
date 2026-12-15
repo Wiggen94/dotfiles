@@ -911,6 +911,11 @@ in
 
     # Work applications
     pkgs.teams-for-linux
+    # Unofficial native Teams client in Rust/GPUI — the fast alternative to
+    # the Electron teams-for-linux above. Prebuilt release, not nixpkgs; the
+    # packaging notes (patchelf corrupts this binary, hence a wrapper) are in
+    # the file.
+    (pkgs.callPackage ../../pkgs/rusty-teams { })
     pkgs.slack
     pkgs.zoom-us
     pkgs.discord

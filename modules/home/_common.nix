@@ -222,7 +222,10 @@ rec {
     hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
   '';
   nvidiaRenderLua = ''
-    hl.config({ render = { direct_scanout = false } })
+    -- 2 = auto: let Hyprland pick scanout per-surface, skipping surfaces it
+    -- knows glitch on NVIDIA. 1 enables it unconditionally (modesets between
+    -- XR24 and AR24, so fullscreen in/out can flash); 0 disables it entirely.
+    hl.config({ render = { direct_scanout = 2 } })
   '';
 
   # laptop only: omarchy-nix's default/hypr/nvidia.lua now sets
