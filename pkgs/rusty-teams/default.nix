@@ -117,11 +117,11 @@ let
 in
 stdenv.mkDerivation rec {
   pname = "rusty-teams";
-  version = "0.10.0";
+  version = "0.10.1";
 
   src = fetchurl {
     url = "https://github.com/danieldaeschle/rusty-teams/releases/download/v${version}/rusty-teams-${version}-linux-x86_64.deb";
-    hash = "sha256-X6Um8cCm09mU6GwV1knowvjRnbhuLrlbfnT3VcaaO+w=";
+    hash = "sha256-+E38//X/qC0GPZxKee+M4JdIfhKMdvYQD/kefMJdWO4=";
   };
 
   nativeBuildInputs = [ dpkg makeWrapper ];

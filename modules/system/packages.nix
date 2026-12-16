@@ -1302,6 +1302,56 @@ in
         fi
       fi
 
+      # Auto-update Rusty Teams (skip in silent mode, same reason as the two
+      # above: silent means "build only, touch no git state").
+      #
+      # Runs on every host, unlike Epic: pkgs/rusty-teams is in the shared
+      # package list, so all three hosts install it and all three would show a
+      # stale build. The check without an update is a single HTTPS request
+      # (~200 ms); with one it downloads the .deb the build was about to fetch
+      # anyway, so the prefetch is not wasted.
+      #
+      # /releases/latest, not the releases API: it resolves to the newest
+      # non-prerelease tag, so the v0.11.0-nightly.* builds are skipped without
+      # any filtering here, and it needs no auth token (the API allows 60
+      # unauthenticated requests per hour per IP, which two hosts behind one
+      # NAT share).
+      if [ "$SILENT" = false ]; then
+        echo "Checking for Rusty Teams updates..."
+        RT_FILE="$CONFIG_DIR/pkgs/rusty-teams/default.nix"
+        if [ -f "$RT_FILE" ]; then
+          RT_VERSION=$(${pkgs.curl}/bin/curl -sIL \
+            "https://github.com/danieldaeschle/rusty-teams/releases/latest" |
+            ${pkgs.gnugrep}/bin/grep -i '^location:' | tail -1 | tr -d '\r' |
+            ${pkgs.gnused}/bin/sed -nE 's#.*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' || true)
+          CURRENT_RT=$(${pkgs.gnugrep}/bin/grep 'version = "' "$RT_FILE" |
+            ${pkgs.gnused}/bin/sed 's/.*version = "\(.*\)";/\1/')
+          # sort -V, not `!=`: a retag or a yanked release can make the
+          # "latest" tag older than what is pinned, and this must never
+          # silently downgrade. Epic above gets away with `!=` only because
+          # its redirect always moves forward.
+          if [ -n "$RT_VERSION" ] && [ -n "$CURRENT_RT" ] &&
+             [ "$(printf '%s\n%s\n' "$CURRENT_RT" "$RT_VERSION" | sort -V | tail -1)" = "$RT_VERSION" ] &&
+             [ "$RT_VERSION" != "$CURRENT_RT" ]; then
+            echo "Rusty Teams update available: $CURRENT_RT -> $RT_VERSION"
+            RT_URL="https://github.com/danieldaeschle/rusty-teams/releases/download/v''${RT_VERSION}/rusty-teams-''${RT_VERSION}-linux-x86_64.deb"
+            # SRI hash from the store: the file's `hash` field is SRI base64,
+            # and this writes the same form back.
+            RT_HASH=$(nix store prefetch-file --json "$RT_URL" 2>/dev/null |
+              ${pkgs.jq}/bin/jq -r '.hash // empty' || true)
+            if [ -n "$RT_HASH" ]; then
+              ${pkgs.gnused}/bin/sed -i "s/version = \".*\";/version = \"$RT_VERSION\";/" "$RT_FILE"
+              ${pkgs.gnused}/bin/sed -i "s|hash = \".*\";|hash = \"$RT_HASH\";|" "$RT_FILE"
+              echo "Rusty Teams updated to $RT_VERSION"
+            else
+              echo "Warning: could not hash Rusty Teams $RT_VERSION; leaving $CURRENT_RT in place."
+            fi
+          else
+            echo "Rusty Teams is up to date ($CURRENT_RT)"
+          fi
+        fi
+      fi
+
       # Detect hostname to select the correct flake output
       HOSTNAME=$(hostname)
 
