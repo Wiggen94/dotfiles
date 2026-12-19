@@ -19,6 +19,11 @@
 #                         was a Wayland main process with an X11 GPU process:
 #                         no window ever mapped, and the GPU process
 #                         segfaulted three times per launch (2026-12-20).
+#   --password-store=gnome-libsecret
+#                         Electron doesn't recognise Hyprland as a keyring
+#                         desktop and falls back to "basic_text", which
+#                         Opensky refuses for API keys ("Unlock the system
+#                         key store…") even with gnome-keyring unlocked.
 #
 # Hyprland control needs grim (capture), wtype (keys) and wlrctl
 # (pointer/scroll), so they ride along in the FHS env. Its in-app self-update
@@ -80,6 +85,6 @@ symlinkJoin {
   paths = [ unwrapped ];
   nativeBuildInputs = [ makeWrapper ];
   postBuild = ''
-    wrapProgram $out/bin/${pname} --add-flags "--no-sandbox --ozone-platform=x11"
+    wrapProgram $out/bin/${pname} --add-flags "--no-sandbox --ozone-platform=x11 --password-store=gnome-libsecret"
   '';
 }
