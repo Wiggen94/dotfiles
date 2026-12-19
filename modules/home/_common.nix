@@ -581,7 +581,7 @@ ${gesturesConfig}        dwindle = { preserve_split = true },
       hl.bind(mainMod .. " + O",         hl.dsp.exec_cmd("obsidian"), { description = "Obsidian" })
       hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("monitor-mirror-toggle"), { description = "Toggle laptop screen mirroring" })
       -- Opensky (pkgs/opensky); chords from upstream's packaging/omarchy/opensky.lua
-      hl.bind(mainMod .. " + ALT + O",      hl.dsp.exec_cmd("opensky --no-sandbox"), { description = "Opensky" })
+      hl.bind(mainMod .. " + ALT + O",      hl.dsp.exec_cmd("opensky"), { description = "Opensky" })
       hl.bind(mainMod .. " + ALT + Escape", hl.dsp.exec_cmd("opensky --stop"), { description = "Stop Opensky" })
       -- Toggle Norwegian <-> Kvikk on all keyboards at once (see input.kb_layout)
       hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), { description = "Switch keyboard layout" })
