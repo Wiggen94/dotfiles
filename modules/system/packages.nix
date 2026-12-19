@@ -934,6 +934,9 @@ in
     (pkgs.callPackage ../../pkgs/helium-webgpu {
       heliumBrowser = inputs.helium-browser.packages.${pkgs.stdenv.hostPlatform.system}.default;
     })
+    # Opensky: Skydive-style screen assistant, backed by 9Router (see
+    # pkgs/opensky). Super+Alt+O opens it, Super+Alt+Esc stops it.
+    (pkgs.callPackage ../../pkgs/opensky { })
     pkgs.eduvpn-client
     pkgs.onlyoffice-desktopeditors
     (pkgs.writeShellScriptBin "outlook" ''
