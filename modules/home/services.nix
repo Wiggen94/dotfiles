@@ -1,4 +1,4 @@
-# protonup auto-update, KDE Connect indicator, nm-applet (sikt), PipeWire idle inhibit, Opensky whisper-server
+# protonup auto-update, KDE Connect indicator, nm-applet (sikt), PipeWire idle inhibit, Opensky whisper-server + 9Router adapter
 {
   config,
   pkgs,
@@ -173,5 +173,27 @@ in
         WantedBy = [ "graphical-session.target" ];
       };
     };
+
+  # Loopback adapter Opensky connects to (127.0.0.1:20129/v1, key field left
+  # empty) instead of 9Router directly: 9Router streams any request that
+  # omits "stream", which made Opensky's model test fail for every model.
+  # Details in pkgs/opensky/9router-shim.py. Adds the 9Router key from sops
+  # per request, so Opensky never stores a copy.
+  systemd.user.services.opensky-9router = {
+    Unit = {
+      Description = "Loopback 9Router adapter for Opensky";
+      After = [ "graphical-session.target" ];
+      PartOf = [ "graphical-session.target" ];
+    };
+    Service = {
+      Type = "simple";
+      ExecStart = "${pkgs.python3}/bin/python3 -I ${../../pkgs/opensky/9router-shim.py} 20129 http://192.168.0.182:20128 /run/secrets/9router_api_key";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install = {
+      WantedBy = [ "graphical-session.target" ];
+    };
+  };
 
 }

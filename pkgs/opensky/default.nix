@@ -2,10 +2,11 @@
 # screen, clicks/types, draws a click-through overlay). Electron, MIT.
 # https://github.com/saadkamal/opensky
 #
-# Backend: 9Router via Settings → Your AI → "Connect your own server"
-# (http://192.168.0.182:20128/v1 + the 9router_api_key). Nothing about the
-# connection is in this file — Opensky stores it in its own config dir and
-# the key in Secret Service (gnome-keyring).
+# Backend: 9Router via Settings → Your AI → "Connect your own server",
+# address http://127.0.0.1:20129/v1 with the key field EMPTY. That port is
+# the opensky-9router user service (modules/home/services.nix,
+# ./9router-shim.py), which fixes 9Router's stream default and adds the key.
+# Voice: the opensky-whisper user service on 127.0.0.1:8178.
 #
 # Launch flags, baked into the `opensky` wrapper so the keybind, desktop
 # entry and `opensky --stop` all get them:
