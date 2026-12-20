@@ -673,7 +673,9 @@ in
   # (default/regions/global/applications) that we don't want.
   # - Discord: the native Electron app (pkgs.discord) is already installed.
   # - Basecamp: no 37signals account; the webapp is just menu clutter.
+  # - Spotify: the native client (omarchy-nix's pkgs.spotify) is installed.
   home.file.".local/share/applications/Discord.desktop".enable = lib.mkForce false;
+  home.file.".local/share/applications/Spotify.desktop".enable = lib.mkForce false;
   home.file.".local/share/applications/Basecamp.desktop".enable = lib.mkForce false;
 
   # Clipboard: the omarchy clipboard plugin IS the clipboard stack (capture

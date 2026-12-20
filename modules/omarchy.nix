@@ -79,7 +79,6 @@
         overrideAttrs = f: prev.vlc.overrideAttrs f;
       };
       pinta = final.writeShellScriptBin "pinta" "echo 'pinta: removed in modules/omarchy.nix' >&2; exit 1";
-      spotify = final.writeShellScriptBin "spotify" "echo 'spotify: removed in modules/omarchy.nix' >&2; exit 1";
       # dropbox's FHS env drags in firefox-bin (~310 MiB) — both leave.
       dropbox = final.writeShellScriptBin "dropbox" "echo 'dropbox: removed in modules/omarchy.nix' >&2; exit 1";
     })
