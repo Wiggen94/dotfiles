@@ -580,9 +580,6 @@ ${gesturesConfig}        dwindle = { preserve_split = true },
       hl.bind(mainMod .. " + N",         ${superN}, { description = "Notification history" })
       hl.bind(mainMod .. " + O",         hl.dsp.exec_cmd("obsidian"), { description = "Obsidian" })
       hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("monitor-mirror-toggle"), { description = "Toggle laptop screen mirroring" })
-      -- Opensky (pkgs/opensky); chords from upstream's packaging/omarchy/opensky.lua
-      hl.bind(mainMod .. " + ALT + O",      hl.dsp.exec_cmd("opensky"), { description = "Opensky" })
-      hl.bind(mainMod .. " + ALT + Escape", hl.dsp.exec_cmd("opensky --stop"), { description = "Stop Opensky" })
       -- Toggle Norwegian <-> Kvikk on all keyboards at once (see input.kb_layout)
       hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), { description = "Switch keyboard layout" })
 
@@ -718,23 +715,6 @@ ${gesturesConfig}        dwindle = { preserve_split = true },
         match = { class = "^(python3)$" },
         float = true, pin = true, no_focus = true, border_size = 0,
         no_shadow = true, no_blur = true, no_dim = true, opaque = true,
-    })
-
-    -- Opensky: floating pinned bar at top-centre, and its full-screen
-    -- click-through annotation layer (upstream packaging/omarchy/opensky.lua)
-    hl.window_rule({
-        match = { title = "^Opensky$" },
-        float = true,
-        pin = true,
-        move = { "monitor_w * 0.5 - window_w * 0.5", 40 },
-    })
-    hl.window_rule({
-        match = { title = "^Opensky Overlay$" },
-        float = true,
-        no_focus = true,
-        no_initial_focus = true,
-        move = { 0, 0 },
-        size = { "monitor_w", "monitor_h" },
     })
 
     -- Force RGBX for XWayland windows

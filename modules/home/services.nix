@@ -1,4 +1,4 @@
-# protonup auto-update, KDE Connect indicator, nm-applet (sikt), PipeWire idle inhibit, Opensky whisper-server + 9Router adapter
+# protonup auto-update, KDE Connect indicator, nm-applet (sikt), PipeWire idle inhibit
 {
   config,
   pkgs,
@@ -133,61 +133,6 @@ in
     Service = {
       Type = "simple";
       ExecStart = "${pkgs.wayland-pipewire-idle-inhibit}/bin/wayland-pipewire-idle-inhibit --wayland";
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
-    };
-  };
-
-  # Local speech-to-text for Opensky (pkgs/opensky). Its Linux build ships no
-  # Whisper; it expects a stock whisper.cpp `whisper-server` on
-  # 127.0.0.1:8178 (/health + /inference), which is what this is — the
-  # upstream guide's npm helper just builds the same thing from source.
-  # Opensky sends the language with each request, so `-l auto` is only the
-  # fallback. CPU build with the multilingual `small` model (488 MB, ~1 GB
-  # RAM, no VRAM): upstream's 12-command test had small at 10/12 vs base 8/12.
-  # Loopback only; audio never leaves the machine.
-  systemd.user.services.opensky-whisper =
-    let
-      model = pkgs.fetchurl {
-        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin";
-        # = the LFS sha256 1be3a9b2…fffea987b Hugging Face publishes
-        hash = "sha256-G+OpsgY4Z7k35k4ux0gzZKeZF+FX+pjF2UtcH//qmHs=";
-      };
-    in
-    {
-      Unit = {
-        Description = "whisper.cpp speech server for Opensky voice";
-        After = [ "graphical-session.target" ];
-        PartOf = [ "graphical-session.target" ];
-      };
-      Service = {
-        Type = "simple";
-        ExecStart = "${pkgs.whisper-cpp}/bin/whisper-server --host 127.0.0.1 --port 8178 --model ${model} --language auto --threads 8";
-        Restart = "on-failure";
-        RestartSec = 5;
-      };
-      Install = {
-        WantedBy = [ "graphical-session.target" ];
-      };
-    };
-
-  # Loopback adapter Opensky connects to (127.0.0.1:20129/v1, key field left
-  # empty) instead of 9Router directly: 9Router streams any request that
-  # omits "stream", which made Opensky's model test fail for every model.
-  # Details in pkgs/opensky/9router-shim.py. Adds the 9Router key from sops
-  # per request, so Opensky never stores a copy.
-  systemd.user.services.opensky-9router = {
-    Unit = {
-      Description = "Loopback 9Router adapter for Opensky";
-      After = [ "graphical-session.target" ];
-      PartOf = [ "graphical-session.target" ];
-    };
-    Service = {
-      Type = "simple";
-      ExecStart = "${pkgs.python3}/bin/python3 -I ${../../pkgs/opensky/9router-shim.py} 20129 http://192.168.0.182:20128 /run/secrets/9router_api_key";
       Restart = "on-failure";
       RestartSec = 5;
     };

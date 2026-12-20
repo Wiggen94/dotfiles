@@ -38,11 +38,11 @@
 
 stdenv.mkDerivation rec {
   pname = "curseforge";
-  version = "1.330.1-44697";
+  version = "1.341.0-45244";
 
   src = fetchurl {
     url = "https://curseforge.overwolf.com/electron/linux/CurseForge_${version}_amd64.deb";
-    sha256 = "0mx5wrb3yfj9l409svlmddla38malyragszz7d20xw88mfl2jm1k";
+    sha256 = "1amn0pylk86il45wp2wvh9xpw3ynr0i0y8wdckqw9q18463ma6ni";
   };
 
   nativeBuildInputs = [
