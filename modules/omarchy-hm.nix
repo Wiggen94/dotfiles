@@ -669,6 +669,13 @@ in
   # the marker removes what the first-run provisioner would add.
   home.file.".local/state/omarchy/preinstalls-removed".text = "";
 
+  # Default webapp launchers from omarchy-nix's region list
+  # (default/regions/global/applications) that we don't want.
+  # - Discord: the native Electron app (pkgs.discord) is already installed.
+  # - Basecamp: no 37signals account; the webapp is just menu clutter.
+  home.file.".local/share/applications/Discord.desktop".enable = lib.mkForce false;
+  home.file.".local/share/applications/Basecamp.desktop".enable = lib.mkForce false;
+
   # Clipboard: the omarchy clipboard plugin IS the clipboard stack (capture
   # watchers + history overlay, SUPER+V → omarchy-clipboard-open from the
   # shared bind block). vicinae/cliphist are gone. First-party built-ins are
