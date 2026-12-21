@@ -54,6 +54,15 @@
           group = "users";
           mode = "0400";
         };
+        # Connect URL of the HA-MCP server (ha_mcp_tools integration, running
+        # in-process in HA). The webhook id in it is itself a secret. Copy it
+        # from HA: Devices & services → HA-MCP Server → Configure.
+        ha_mcp_url = {
+          sopsFile = ../secrets/homeassistant.yaml;
+          owner = "gjermund";
+          group = "users";
+          mode = "0400";
+        };
       }
       # curitz Zino config at ~/.ritz.tcl — desktop only (needs EduVPN to
       # reach hugin; curitz isn't installed on the laptops).

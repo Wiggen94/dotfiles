@@ -92,13 +92,13 @@ in
   };
 
   config = {
-    # Home Assistant (ha.gjermund.xyz) via its MCP Server integration. The
-    # wrapper (modules/system/nix.nix) bridges HA's streamable-HTTP endpoint to
-    # stdio and reads the token from the sops secret, so no credential lands
-    # in config.toml. Needs the "Model Context Protocol Server" integration
-    # enabled in HA, or /api/mcp returns 404.
-    codexMcpServers.homeassistant = {
-      command = "${pkgs.homeassistant-mcp-auth}/bin/homeassistant-mcp-auth";
+    # HA-MCP (ha_mcp_tools integration, in-process in Home Assistant), 77
+    # tools: entities, automations, dashboards, areas, logs. The wrapper
+    # (modules/system/nix.nix) reads the connect URL and the token from sops,
+    # so no credential lands in config.toml. One entry only: ha-mcp's docs warn
+    # that two entries for the same server in one client cause hangs.
+    codexMcpServers.ha-mcp = {
+      command = "${pkgs.ha-mcp-auth}/bin/ha-mcp-auth";
     };
 
     home.activation.codexMcpServers = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

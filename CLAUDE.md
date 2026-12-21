@@ -863,11 +863,17 @@ tomlkit — same ownership model as `claudeMcpServers`: only declared
 removed (state in `~/.local/state/nix-config/codex-mcp.json`), hand-added
 servers are left alone.
 
-- `homeassistant` — HA's built-in *Model Context Protocol Server* integration
-  at `https://ha.gjermund.xyz/api/mcp`, bridged to stdio by `mcp-proxy` via
-  the `homeassistant-mcp-auth` overlay wrapper. Token from the sops secret
-  `homeassistant_token`, passed as `API_ACCESS_TOKEN` (not `-H`, which would
-  show in `ps`). `/api/mcp` returns 404 until the integration is added in HA.
+- `ha-mcp` — [HA-MCP](https://github.com/homeassistant-ai/ha-mcp) 9.5.0,
+  running **in-process in Home Assistant** via the `ha_mcp_tools` integration
+  (`webhook_auth = ha_auth`), 77 tools. Bridged to stdio by `mcp-proxy` via
+  the `ha-mcp-auth` overlay wrapper, connecting to
+  `https://ha.gjermund.xyz/api/webhook/<id>`. The URL (whose webhook id is a
+  secret) comes from the sops secret `ha_mcp_url`, and the bearer from
+  `homeassistant_token`, passed as `API_ACCESS_TOKEN`. HA also offers a direct
+  `http://192.168.0.34:9584/private_<id>` URL, which is unused: it is plain
+  HTTP and has no token. HA's built-in MCP Server (`/api/mcp`) is no longer
+  installed (it returns 404). Get the connect URLs from *Devices & services →
+  HA-MCP Server → Configure*.
 
 ## Paperclip (agent orchestration)
 
@@ -1145,10 +1151,11 @@ from the repo root.
   (`programs.git.settings` → `https://git.gjermund.xyz`), which is what lets
   Paperclip clone private repos from the instance. Mint at
   *Settings → Applications → Generate New Token*.
-- `homeassistant_token` — Home Assistant long-lived access token for
-  `ha.gjermund.xyz`, read by the `homeassistant-mcp-auth` wrapper (Codex MCP).
-  Mint in HA: *Profile → Security → Long-lived access tokens*. Stored in its
-  own file, `secrets/homeassistant.yaml` (edit with `sops secrets/homeassistant.yaml`).
+- `homeassistant_token`, `ha_mcp_url` — Home Assistant long-lived access
+  token and HA-MCP connect URL, read by the `ha-mcp-auth` wrapper (Codex MCP).
+  Mint the token in HA: *Profile → Security → Long-lived access tokens*. Both
+  live in their own file, `secrets/homeassistant.yaml` (edit with
+  `sops secrets/homeassistant.yaml`).
 - `ritz_tcl` → `~/.ritz.tcl` (curitz Zino config) — **desktop only**
   (`lib.optionalAttrs (hostName == "desktop")`).
 

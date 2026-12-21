@@ -246,25 +246,30 @@
       paperclip-mcp-unwrapped = final.callPackage ../../pkgs/paperclip-mcp { };
     })
 
-    # Home Assistant's built-in MCP Server integration (ha.gjermund.xyz,
-    # endpoint /api/mcp, streamable HTTP), bridged to stdio by mcp-proxy so any
-    # stdio-only client can use it. The long-lived token comes from the sops
-    # secret /run/secrets/homeassistant_token (modules/secrets.nix). It is
-    # passed as API_ACCESS_TOKEN — mcp-proxy turns that into an
-    # `Authorization: Bearer` header — rather than `-H`, which would put the
-    # token on the command line where `ps` shows it. If the secret is missing,
-    # run anyway: HA answers 401, which names the problem.
+    # HA-MCP (homeassistant-ai/ha-mcp), running in-process in Home Assistant
+    # via the ha_mcp_tools integration, bridged to stdio by mcp-proxy so any
+    # stdio-only client can use it. The connect URL is
+    # https://ha.gjermund.xyz/api/webhook/<id>. The webhook id is a secret,
+    # so the URL comes from the sops secret /run/secrets/ha_mcp_url. The
+    # integration runs in `ha_auth` mode, so the request also needs an HA
+    # bearer token, read from /run/secrets/homeassistant_token. The token goes
+    # in API_ACCESS_TOKEN, which mcp-proxy turns into `Authorization: Bearer`,
+    # so it stays off the command line. The URL can't: mcp-proxy only takes it
+    # as an argument. That is acceptable, because the webhook id alone is
+    # useless without the token. A missing secret fails loudly here, which is
+    # clearer than an empty URL.
     (final: prev: {
-      homeassistant-mcp-auth = prev.writeShellScriptBin "homeassistant-mcp-auth" ''
+      ha-mcp-auth = prev.writeShellScriptBin "ha-mcp-auth" ''
         set -euo pipefail
 
         tokenFile="''${HOMEASSISTANT_TOKEN_FILE:-/run/secrets/homeassistant_token}"
+        urlFile="''${HA_MCP_URL_FILE:-/run/secrets/ha_mcp_url}"
         if [ -z "''${API_ACCESS_TOKEN:-}" ] && [ -s "$tokenFile" ]; then
           export API_ACCESS_TOKEN="$(tr -d '\n' < "$tokenFile")"
         fi
+        url="''${HA_MCP_URL:-$(tr -d '\n' < "$urlFile")}"
 
-        exec ${prev.mcp-proxy}/bin/mcp-proxy --transport streamablehttp \
-          "''${HOMEASSISTANT_URL:-https://ha.gjermund.xyz}/api/mcp" "$@"
+        exec ${prev.mcp-proxy}/bin/mcp-proxy --transport streamablehttp "$url" "$@"
       '';
     })
 
