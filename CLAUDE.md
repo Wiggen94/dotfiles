@@ -854,6 +854,21 @@ secret to duplicate. Pass `--read-only` to drop write tools; widen the args
   the same way `monitors.lua` used to (see "monitors.lua is now
   self-updating"). Run `pi`, `/model`, pick a `9router/route-*` model, Ctrl+S.
 
+### Codex MCP servers (`modules/home/codex-mcp.nix`)
+
+Codex (npm-installed, `~/.npm-global`) gets its MCP servers from
+`codexMcpServers`, merged into `~/.codex/config.toml` at activation with
+tomlkit — same ownership model as `claudeMcpServers`: only declared
+`[mcp_servers.<name>]` tables are written, names dropped from the option are
+removed (state in `~/.local/state/nix-config/codex-mcp.json`), hand-added
+servers are left alone.
+
+- `homeassistant` — HA's built-in *Model Context Protocol Server* integration
+  at `https://ha.gjermund.xyz/api/mcp`, bridged to stdio by `mcp-proxy` via
+  the `homeassistant-mcp-auth` overlay wrapper. Token from the sops secret
+  `homeassistant_token`, passed as `API_ACCESS_TOKEN` (not `-H`, which would
+  show in `ps`). `/api/mcp` returns 404 until the integration is added in HA.
+
 ## Paperclip (agent orchestration)
 
 [Paperclip](https://github.com/paperclipai/paperclip) — the dashboard for
@@ -1130,6 +1145,10 @@ from the repo root.
   (`programs.git.settings` → `https://git.gjermund.xyz`), which is what lets
   Paperclip clone private repos from the instance. Mint at
   *Settings → Applications → Generate New Token*.
+- `homeassistant_token` — Home Assistant long-lived access token for
+  `ha.gjermund.xyz`, read by the `homeassistant-mcp-auth` wrapper (Codex MCP).
+  Mint in HA: *Profile → Security → Long-lived access tokens*. Stored in its
+  own file, `secrets/homeassistant.yaml` (edit with `sops secrets/homeassistant.yaml`).
 - `ritz_tcl` → `~/.ritz.tcl` (curitz Zino config) — **desktop only**
   (`lib.optionalAttrs (hostName == "desktop")`).
 

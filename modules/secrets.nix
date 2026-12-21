@@ -43,6 +43,17 @@
           group = "users";
           mode = "0400";
         };
+        # Home Assistant long-lived access token for ha.gjermund.xyz, read by
+        # the homeassistant-mcp-auth wrapper (modules/system/nix.nix) for the
+        # Codex MCP server. Mint it in HA: Profile → Security → Long-lived
+        # access tokens. Lives in its own file (encrypted to the public age
+        # recipient only, so adding it needed no private key).
+        homeassistant_token = {
+          sopsFile = ../secrets/homeassistant.yaml;
+          owner = "gjermund";
+          group = "users";
+          mode = "0400";
+        };
       }
       # curitz Zino config at ~/.ritz.tcl — desktop only (needs EduVPN to
       # reach hugin; curitz isn't installed on the laptops).

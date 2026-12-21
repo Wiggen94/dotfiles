@@ -246,6 +246,28 @@
       paperclip-mcp-unwrapped = final.callPackage ../../pkgs/paperclip-mcp { };
     })
 
+    # Home Assistant's built-in MCP Server integration (ha.gjermund.xyz,
+    # endpoint /api/mcp, streamable HTTP), bridged to stdio by mcp-proxy so any
+    # stdio-only client can use it. The long-lived token comes from the sops
+    # secret /run/secrets/homeassistant_token (modules/secrets.nix). It is
+    # passed as API_ACCESS_TOKEN — mcp-proxy turns that into an
+    # `Authorization: Bearer` header — rather than `-H`, which would put the
+    # token on the command line where `ps` shows it. If the secret is missing,
+    # run anyway: HA answers 401, which names the problem.
+    (final: prev: {
+      homeassistant-mcp-auth = prev.writeShellScriptBin "homeassistant-mcp-auth" ''
+        set -euo pipefail
+
+        tokenFile="''${HOMEASSISTANT_TOKEN_FILE:-/run/secrets/homeassistant_token}"
+        if [ -z "''${API_ACCESS_TOKEN:-}" ] && [ -s "$tokenFile" ]; then
+          export API_ACCESS_TOKEN="$(tr -d '\n' < "$tokenFile")"
+        fi
+
+        exec ${prev.mcp-proxy}/bin/mcp-proxy --transport streamablehttp \
+          "''${HOMEASSISTANT_URL:-https://ha.gjermund.xyz}/api/mcp" "$@"
+      '';
+    })
+
     # Gitea MCP server for the self-hosted instance (git.gjermund.xyz),
     # wrapped so the personal access token comes from the sops secret
     # /run/secrets/gitea_token (modules/secrets.nix) instead of sitting in

@@ -13,6 +13,7 @@
     ./home/claude-settings.nix
     ./home/claude-mcp.nix
     ./home/claude-codegraph.nix
+    ./home/codex-mcp.nix
     ./home/pi-settings.nix
   ];
 }
