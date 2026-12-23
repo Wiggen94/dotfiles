@@ -1,11 +1,11 @@
-# Declarative MCP servers for the Codex CLI (~/.codex/config.toml).
+# Declarative project instructions and MCP servers for the Codex CLI (~/.codex/config.toml).
 #
 # Codex itself is installed via npm (~/.npm-global, see
-# modules/system/packages.nix), not Nix; only its MCP servers are declared here.
+# modules/system/packages.nix), not Nix.
 #
 # Same reasoning as claude-mcp.nix: config.toml is Codex's own file — it
 # writes projects, hooks.state, notices and feature flags into it — so a
-# home.file would clobber that. The activation merges only the
+# home.file would clobber that. The activation merges the project instruction settings and
 # `[mcp_servers.<name>]` tables declared in `codexMcpServers`, with tomlkit so
 # comments and formatting survive.
 #
@@ -45,6 +45,10 @@ let
             doc = tomlkit.parse(f.read())
     except FileNotFoundError:
         doc = tomlkit.document()
+
+    # Codex uses the fallback only when no AGENTS file wins in that directory.
+    doc["project_doc_fallback_filenames"] = ["CLAUDE.md"]
+    doc["project_doc_max_bytes"] = 128 * 1024
 
     tables = doc.get("mcp_servers")
     if tables is None:

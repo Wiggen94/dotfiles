@@ -15,5 +15,6 @@
     ./home/claude-codegraph.nix
     ./home/codex-mcp.nix
     ./home/pi-settings.nix
+    ./home/skills.nix
   ];
 }
