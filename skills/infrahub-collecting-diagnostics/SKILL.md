@@ -7,18 +7,17 @@ description: >-
   debugging, wants to collect logs/diagnostics, prepares a hand-off for OpsMill
   support, or reports a crash/timeout/connection issue (upgrade failure, stuck
   branch, container CrashLoopBackOff, 500s, OOM).
-  DO NOT TRIGGER when: a bundle has already been collected and the user wants
+  DO NOT TRIGGER when: debugging a check, transform, generator, menu, or schema
+  in the repository (use the infrahub-managing-* skills), a bundle has already
+  been collected and the user wants
   it analyzed (use infrahub-analyzing-diagnostics), filing a public GitHub
-  issue (use infrahub-reporting-issues), or running operational queries
-  (use infrahub-analyzing-data).
-allowed-tools:
-  - Read
-  - Bash
-  - Grep
-  - Glob
-  - Write
+  issue (use infrahub-reporting-issues), running operational queries
+  (use infrahub-analyzing-data), planning an upgrade that has not run yet
+  (use infrahub-planning-upgrades), or finding the slow component of a
+  running instance from live metrics, traces and logs through a Grafana
+  MCP server (use infrahub-diagnosing-performance).
 metadata:
-  version: 1.2.8
+  version: 1.4.0
   author: OpsMill
 ---
 
@@ -30,7 +29,7 @@ When an Infrahub user reports a problem, an expert
 (OpsMill support, or a senior engineer) needs a
 consistent set of artifacts to triage it: logs,
 config, version info, and environment state. This
-skill runs [`infrahub-collect`](https://docs.infrahub.app/backup/guides/install-collect),
+skill runs [`infrahub-collect`](https://docs.infrahub.app/backup/collect/install),
 OpsMill's dedicated diagnostic-bundle tool, to
 produce that artifact set.
 
@@ -60,11 +59,21 @@ Do not trigger when:
   (use `infrahub-analyzing-data`)
 - The user wants to audit their schema against
   best practices (use `infrahub-auditing-repo`)
+- The instance is slow now, a Grafana MCP server is
+  connected, and the user wants the slow component
+  named from the live data (use
+  `infrahub-diagnosing-performance`). Without that
+  server, or when OpsMill support needs a bundle,
+  this skill applies: a bundle with traces records
+  the slowness.
 
 ## Workflow
 
-Follow these steps in order. Two user-gates;
-everything else is automatic.
+Follow these steps in order. If `infrahub-collect`
+is missing, pause for installation at step 2.
+Always wait for the user's response at both
+[review and hand-off](rules/workflow-user-gates.md)
+(steps 5 and 6).
 
 ### 1. Capture the problem
 
@@ -82,12 +91,14 @@ Check whether the binary is already available:
 infrahub-collect version
 ```
 
-If it's missing, install it for the user's OS/arch
-and confirm again with `infrahub-collect version`
-(or `infrahub-collect --help`). See
-[rules/install-and-verify.md](rules/install-and-verify.md)
-for the exact install command, sudo, and airgap
-notes.
+If it's missing, do not download it: read
+[rules/install-and-verify.md](rules/install-and-verify.md),
+send the user to the
+[install page](https://docs.infrahub.app/backup/collect/install),
+and wait until they say it is installed. Include
+this pause even in a written plan. Then check
+again with `infrahub-collect version` (or
+`infrahub-collect --help`).
 
 ### 3. Detect the environment
 
@@ -100,7 +111,8 @@ non-default K8s namespace), run
 `infrahub-collect environment list` and disambiguate
 with `--project=<name>` or `--k8s-namespace=<ns>`.
 No Infrahub API token is needed — the tool reuses
-existing Docker/kubectl access. See
+existing Docker/kubectl access. Only `--include-traces`
+in step 4 uses one. See
 [rules/deployment-detection.md](rules/deployment-detection.md).
 
 ### 4. Create the bundle
@@ -117,6 +129,13 @@ reproducer. See
 [rules/create-flags.md](rules/create-flags.md) for
 the full symptom-to-flag mapping.
 
+When the user reports that Infrahub is slow, read
+[rules/create-traces.md](rules/create-traces.md)
+before you write the command: it asks the user
+whether to add traces, for which window and from
+which minimum duration, and
+keeps the API token out of the conversation.
+
 Partial bundles are expected on degraded
 deployments — `create` still exits 0 and records any
 collection failures in the manifest. Send the bundle
@@ -129,7 +148,8 @@ names (`password`/`secret`/`token`/`key` →
 `********`). It does not scrub log or query
 contents, or secrets stored under other key names.
 Walk the user through scanning `bundle/logs/` and
-`bundle/server/` for hostnames, IPs, customer data,
+`bundle/server/` (and `bundle/traces/` when the
+bundle has traces) for hostnames, IPs, customer data,
 or secrets under non-standard keys, and get explicit
 confirmation before sharing. See
 [rules/review-before-sharing.md](rules/review-before-sharing.md).
@@ -153,7 +173,7 @@ only collects; the analyzer owns triage.
 | Prefix | Category | Description |
 | ------ | -------- | ----------- |
 | workflow | Workflow | User-gate semantics, step ordering |
-| install | Install | Verify/install the `infrahub-collect` binary |
+| install | Install | Verify the `infrahub-collect` binary; if missing, the user installs it from the install page |
 | deployment | Detection | Defer to `environment detect`/`list` |
 | create | Create flags | Symptom-to-flag mapping for `create` |
 | collection | Collection | Read-only tool, no mutations |

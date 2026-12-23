@@ -920,6 +920,7 @@ in
     pkgs.slack
     pkgs.zoom-us
     pkgs.discord
+    pkgs.chatgpt
     pkgs.telegram-desktop
     pkgs.obsidian
     pkgs.mattermost-desktop

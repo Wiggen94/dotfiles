@@ -18,12 +18,13 @@ schema, not any documentation. Use:
 ```bash
 # Dump the running schema (one YAML file per namespace)
 infrahubctl schema export --branch main ./schema-export
-
-# Or query the REST endpoint directly
-curl -s "$INFRAHUB_ADDRESS/api/schema?branch=main" | jq '.nodes[] | select(.name == "Interface")'
 ```
 
-GraphQL introspection on `/graphql` also works.
+Without `infrahubctl`, send a `GET` request to
+`/api/schema?branch=main` on the Infrahub server, with
+the API token in the `X-INFRAHUB-KEY` header, and read
+the node you need from the `nodes` list in the JSON
+response. GraphQL introspection on `/graphql` also works.
 Five seconds of introspection beats fifteen
 minutes of "Cannot query field" debugging.
 

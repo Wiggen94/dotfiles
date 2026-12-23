@@ -672,9 +672,11 @@ in
   # Default webapp launchers from omarchy-nix's region list
   # (default/regions/global/applications) that we don't want.
   # - Discord: the native Electron app (pkgs.discord) is already installed.
+  # - ChatGPT: pkgs.chatgpt provides the desktop app.
   # - Basecamp: no 37signals account; the webapp is just menu clutter.
   # - Spotify: the native client (omarchy-nix's pkgs.spotify) is installed.
   home.file.".local/share/applications/Discord.desktop".enable = lib.mkForce false;
+  home.file.".local/share/applications/ChatGPT.desktop".enable = lib.mkForce false;
   home.file.".local/share/applications/Spotify.desktop".enable = lib.mkForce false;
   home.file.".local/share/applications/Basecamp.desktop".enable = lib.mkForce false;
 
@@ -1188,6 +1190,28 @@ in
     source = omarchyWorkspacesClone;
     recursive = true;
   };
+
+  # Stock clicks need the per-monitor Lua helpers we omit. Keep shell.json
+  # writable and replace the stock widget in its existing bar position.
+  home.activation.desktopWorkspaceWidget = lib.mkIf (hostName == "desktop") (
+    lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      shellConfig="$HOME/.config/omarchy/shell.json"
+      sourceConfig="$shellConfig"
+      if [ ! -e "$sourceConfig" ]; then
+        sourceConfig=${inputs.omarchy-nix}/config/omarchy/shell.json
+      fi
+      if [ -z "''${DRY_RUN_CMD:-}" ] && ${pkgs.jq}/bin/jq -e '
+        [.bar.layout[]?[]?.id] |
+        (index("omarchy.workspaces") != null and index("gjermund.workspaces") == null)
+      ' "$sourceConfig" >/dev/null; then
+        tmpConfig=$(mktemp "$shellConfig.XXXXXX")
+        ${pkgs.jq}/bin/jq '
+          (.bar.layout[][] | select(.id == "omarchy.workspaces").id) = "gjermund.workspaces"
+        ' "$sourceConfig" > "$tmpConfig"
+        mv "$tmpConfig" "$shellConfig"
+      fi
+    ''
+  );
 
   home.file.".config/omarchy/plugins/gjermund.network" = {
     source = omarchyNetworkClone;

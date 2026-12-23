@@ -2,6 +2,9 @@
 
 Gjermund's NixOS configuration with Hyprland as the window manager. Supports multiple machines via Nix flakes.
 
+Prefer Codegraph MCP for code exploration and dependency tracing. Use direct
+reads and text search for exact matches or when the index is incomplete.
+
 ## System Overview
 
 - **OS**: NixOS 25.11 (unstable)
@@ -556,6 +559,7 @@ swipe tuning (`workspace_swipe_distance` 300 → 200, `forever`,
 - Slack
 - Zoom
 - Discord
+- ChatGPT Desktop
 - Telegram Desktop
 - Thunderbird
 - Zen (second browser; Helium is the default)
@@ -815,15 +819,14 @@ Declared servers:
 | `paperclip` | Paperclip agent-orchestration dashboard | official `@paperclipai/mcp-server` (`pkgs/paperclip-mcp`); `claude` only — see "Paperclip" |
 | `gitea` | Gitea repos/issues/PRs on git.gjermund.xyz | nixpkgs `gitea-mcp-server` via the `gitea-mcp-auth` wrapper; `claude` only |
 
-**codegraph auto-init**: `modules/home/claude-codegraph.nix` adds a
-`SessionStart` hook (matcher `startup`) to both `~/.claude/settings.json` and
-`~/.claude-work/settings.json`. When a session starts inside a git repo with no
-`.codegraph/codegraph.db`, it runs `codegraph init -y` on the repo root,
-detached and under a per-repo flock, logging to
-`~/.local/state/codegraph-auto-init/`. It skips non-repos, `$HOME`, and repos
-with more than 20 000 tracked files (init those by hand). The first session in a
-new repo may not see the index until it finishes. Only the hook entry whose
-command contains `codegraph-auto-init` is managed; other hooks are left alone.
+**Codegraph startup** — `modules/home/claude-codegraph.nix` installs the
+shared exploration instructions and merges a startup hook into both Claude
+profiles and `~/.codex/hooks.json`. The hook runs in the background under a
+per-repo lock. It initializes missing indexes and runs `codegraph index` when
+`codegraph status --json` recommends rebuilding and no rebuild is active.
+It skips non-repos, `$HOME` and repos over 20,000 tracked files. Logs live in
+`~/.local/state/codegraph-auto-init/`. Codex may ask for trust when the hook
+command first changes to `~/.local/bin/codegraph-auto-init`.
 
 The `chrome-devtools` entry is the browser for **web development**, as opposed
 to web reading (the `nine-router-search` server below covers finding pages, and
@@ -863,6 +866,7 @@ tomlkit — same ownership model as `claudeMcpServers`: only declared
 removed (state in `~/.local/state/nix-config/codex-mcp.json`), hand-added
 servers are left alone.
 
+- `codegraph` uses the same Nix package and startup hook as Claude Code.
 - `ha-mcp` — [HA-MCP](https://github.com/homeassistant-ai/ha-mcp) 9.5.0,
   running **in-process in Home Assistant** via the `ha_mcp_tools` integration
   (`webhook_auth = ha_auth`), 77 tools. Bridged to stdio by `mcp-proxy` via

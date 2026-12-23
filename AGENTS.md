@@ -9,6 +9,9 @@ so this file stays under the 32,768-byte project instruction budget.
 
 ## Project rules
 
+- Prefer Codegraph MCP for code exploration and dependency tracing. Use direct
+  reads and text search for exact matches or when the index is incomplete.
+
 - Keep Git identity and credentials in Home Manager (`modules/home/programs.nix`).
   Keep `~/.gitconfig` absent. Never use the full name for GitHub-bound work.
   Use `Wiggen94 <13270464+Wiggen94@users.noreply.github.com>` on GitHub.
