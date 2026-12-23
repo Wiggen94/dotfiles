@@ -280,6 +280,7 @@ in
     # DEVELOPMENT ENVIRONMENT TOOLS
     # ═══════════════════════════════════════════════════════════════════════════
     pkgs.devenv # Fast, declarative development environments
+    pkgs.bubblewrap # bwrap for the Codex sandbox
     pkgs.nodejs_24 # global `node` for the npm -g CLIs in ~/.npm-global (pi, codex, opencode, ...)
     pkgs.gnumake # Build tool
     pkgs.cmake # Build system

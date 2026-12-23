@@ -22,6 +22,13 @@
   programs.home-manager.enable = true;
 
   home.file = {
+    # Global npm installs (`codex`, `pi`, …) go to ~/.npm-global, whose bin dir
+    # is on PATH via modules/system/shell.nix. Without this, nodejs from the
+    # Nix store makes npm default its prefix to a read-only Nix store path.
+    ".npmrc".text = ''
+      prefix=${config.home.homeDirectory}/.npm-global
+    '';
+
     ".zen/native-messaging-hosts/com.1password.1password.json".text = builtins.toJSON {
       name = "com.1password.1password";
       description = "1Password BrowserSupport";
