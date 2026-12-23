@@ -1213,6 +1213,22 @@ in
     ''
   );
 
+  # The omarchy.dock first-party plugin is on by default (only shows on floating
+  # workspaces) and is just clutter on the laptops. Keep shell.json user-owned
+  # and merge omarchy.dock into disabledPlugins[] on every host, idempotently.
+  home.activation.disableOmarchyDock = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    shellConfig="$HOME/.config/omarchy/shell.json"
+    if [ -f "$shellConfig" ] && [ -z "''${DRY_RUN_CMD:-}" ] && ${pkgs.jq}/bin/jq -e '
+      (.disabledPlugins // []) | index("omarchy.dock") == null
+    ' "$shellConfig" >/dev/null; then
+      tmpConfig=$(mktemp "$shellConfig.XXXXXX")
+      ${pkgs.jq}/bin/jq '
+        .disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)
+      ' "$shellConfig" > "$tmpConfig"
+      mv "$tmpConfig" "$shellConfig"
+    fi
+  '';
+
   home.file.".config/omarchy/plugins/gjermund.network" = {
     source = omarchyNetworkClone;
     recursive = true;
