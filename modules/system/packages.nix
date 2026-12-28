@@ -119,7 +119,7 @@ in
     pkgs.fastfetch # System info like neofetch but faster
     pkgs.htop # Interactive process viewer
     pkgs.btop # System monitor with Catppuccin theme
-    pkgs.nvtopPackages.full # NVIDIA GPU monitor
+    pkgs.nvtop # GPU monitor (supports all GPU families, replaced nvtopPackages.*)
     pkgs.lm_sensors # Hardware sensors (run 'sensors' command)
     pkgs.bandwhich # Network utilization by process
     pkgs.lsof # List open files

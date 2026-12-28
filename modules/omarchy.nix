@@ -60,9 +60,18 @@
   # chromium is special: nixpkgs' electron (VSCode, CurseForge) builds from
   # chromium.override, so the stub forwards override/overrideAttrs to the real
   # derivation — Electron keeps building, the installed browser is the stub.
+  # The stub answers to chromium-browser too: omarchy's browser-with-flags.nix
+  # (v4.6.3) wraps both names and rewrites each $out/bin entry, so a stub with
+  # only bin/chromium fails that build on `rm $out/bin/chromium-browser`.
   nixpkgs.overlays = [
-    (final: prev: {
-      chromium = (final.writeShellScriptBin "chromium" "echo 'chromium: removed in modules/omarchy.nix' >&2; exit 1") // {
+    (final: prev: let
+      chromiumStub = final.writeShellScriptBin "chromium" "echo 'chromium: removed in modules/omarchy.nix' >&2; exit 1";
+    in {
+      chromium = (final.runCommand "chromium" {} ''
+        mkdir -p $out/bin
+        ln -s ${chromiumStub}/bin/chromium $out/bin/chromium
+        ln -s ${chromiumStub}/bin/chromium $out/bin/chromium-browser
+      '') // {
         override = args: prev.chromium.override args;
         overrideAttrs = f: prev.chromium.overrideAttrs f;
       };

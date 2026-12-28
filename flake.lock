@@ -773,17 +773,17 @@
         "quickshell": "quickshell"
       },
       "locked": {
-        "lastModified": 1796279225,
-        "narHash": "sha256-Uaq1zCKpCuvZYxROpuZGwV/C9qHXCnYvVnjX75Fp0iQ=",
+        "lastModified": 1798194079,
+        "narHash": "sha256-C72zAQcC1EEm6hdr/JYZ1qro5Uy2FLH+/1p39afEZ6Q=",
         "owner": "mrosseel",
         "repo": "omarchy-nix",
-        "rev": "df88bbf294d0b0cd1b58e9229af46abc728d9bf8",
+        "rev": "36e673146e2afa887aaddf428f059abe7da8ef49",
         "type": "github"
       },
       "original": {
         "owner": "mrosseel",
         "repo": "omarchy-nix",
-        "rev": "df88bbf294d0b0cd1b58e9229af46abc728d9bf8",
+        "rev": "36e673146e2afa887aaddf428f059abe7da8ef49",
         "type": "github"
       }
     },

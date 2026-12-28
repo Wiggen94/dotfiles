@@ -73,7 +73,7 @@
     # hosts. The user's Hyprland keybindings are kept via
     # modules/omarchy-hm.nix. home-manager follows is README-mandated.
     omarchy-nix = {
-      url = "github:mrosseel/omarchy-nix/df88bbf294d0b0cd1b58e9229af46abc728d9bf8";
+      url = "github:mrosseel/omarchy-nix/36e673146e2afa887aaddf428f059abe7da8ef49";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
