@@ -92,6 +92,12 @@ let
   # Source of truth + tests: stamnett ai-tools repo, sources/alarm-correlate/curitz_patch/ (copy the files).
   curitz-ai = curitz.overridePythonAttrs (old: {
     pname = "curitz-ai";
+    # nixpkgs 0a961f2b runs pythonMetadataCheckHook on buildPythonApplication
+    # too (previously modules only), and it checks that importlib.metadata can
+    # find a distribution named after `pname`. curitz-ai's wheel metadata is
+    # still named "curitz" (upstream pyproject.toml), so the check only
+    # misfires for the renamed copy.
+    dontCheckPythonMetadata = true;
     patches = [ ./pkgs/curitz-ai/cli-ai-1.0.0.patch ];
     postPatch = ''
       cp ${./pkgs/curitz-ai/correlate.py} src/curitz/correlate.py
