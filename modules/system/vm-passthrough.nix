@@ -34,13 +34,14 @@ let
       pkgs.libunwind
       pkgs.elfutils
     ];
-    # Works around an unresolved upstream bug in the new IDD's BGR_32
-    # packed-format damage-rect path: the render thread eventually hangs
-    # after sustained partial (damage-rect) frame updates in that format —
-    # reproducible after several seconds of guest activity, every time.
-    # Forces the proven-reliable full-frame read path for BGR_32 instead of
-    # accumulating damage rects for it. See looking-glass-bgr32-workaround.patch.
-    patches = old.patches ++ [ ./looking-glass-bgr32-workaround.patch ];
+    # nixpkgs (0a961f2b, 2026-12-29) added a fetchpatch for PureSpice's
+    # nettle_4 fix (8177f993) to the B7 package. Our src is newer: the
+    # PureSpice submodule (b21f8b2) is 33 commits ahead of that commit, so
+    # the patch is already applied and `patch` skips it as reversed, which
+    # fails the build. Drop it from old.patches.
+    patches = builtins.filter (
+      p: !(lib.isDerivation p && lib.hasInfix "8177f993" p.name)
+    ) old.patches;
     # Live-debugged with gdb (breakpoint on framebuffer_wait_timed's timeout
     # path): frame->wp reaches the frame's full expected size right around
     # the same time this spin-wait gives up — under guest activity (mouse
@@ -49,11 +50,25 @@ let
     # it's a generic latency issue: the ~10ms nominal budget is too tight
     # for this VFIO/shared-memory path under any real load, and a single
     # timeout here is treated as an unrecoverable failure (no retry).
+    #
+    # The BGR_32 workaround patch is applied here (cwd is source/client in
+    # both layouts: old nixpkgs set sourceRoot = source/client; new nixpkgs
+    # cds into client in its own postPatch, which runs before this one).
+    # It is not in `patches` because new nixpkgs applies patches from the
+    # source root with client/ prefixes, while ours has client-relative
+    # paths (and old nixpkgs' sourceRoot makes them line up).
     postPatch = (old.postPatch or "") + ''
       substituteInPlace ../common/include/common/framebuffer.h \
         --replace-fail \
           '#define FB_SPIN_LIMIT           10000   // 10ms' \
           '#define FB_SPIN_LIMIT           200000  // ~200ms nominal, see vm-passthrough.nix'
+      # Works around an unresolved upstream bug in the new IDD's BGR_32
+      # packed-format damage-rect path: the render thread eventually hangs
+      # after sustained partial (damage-rect) frame updates in that format —
+      # reproducible after several seconds of guest activity, every time.
+      # Forces the proven-reliable full-frame read path for BGR_32 instead of
+      # accumulating damage rects for it. See looking-glass-bgr32-workaround.patch.
+      patch -p1 < ${./looking-glass-bgr32-workaround.patch}
     '';
   });
 in
