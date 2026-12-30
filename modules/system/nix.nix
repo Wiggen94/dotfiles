@@ -349,6 +349,28 @@
         })
       ];
     })
+
+    # taskwarrior3 fails to build with cargo 1.100 (nixpkgs 0a961f2b,
+    # 2026-12-29): `cargo install` resolves against the vendored
+    # cxxbridge-cmd's own Cargo.lock, which pins deps the vendor dir doesn't
+    # have. Upstream fix is NixOS/nixpkgs#608888 (merged to master
+    # 2026-12-30), not yet in nixos-unstable. Carry it here until it is;
+    # guarded so it is a no-op on cargo < 1.100 (the old lock, 1.99.1) and
+    # once upstream's postPatch already removes the lockfile.
+    (final: prev: {
+      taskwarrior3 =
+        if
+          prev.lib.versionAtLeast prev.cargo.version "1.100"
+          && !(prev.lib.hasInfix "cxxbridge-cmd" (prev.taskwarrior3.postPatch or ""))
+        then
+          prev.taskwarrior3.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              rm -f "$cargoDepsCopy"/source-registry-0/cxxbridge-cmd-*/Cargo.lock
+            '';
+          })
+        else
+          prev.taskwarrior3;
+    })
   ];
 
   # Periodic nix store optimization (hardlinks identical files)
