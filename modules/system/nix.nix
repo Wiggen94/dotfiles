@@ -371,6 +371,35 @@
         else
           prev.taskwarrior3;
     })
+
+    # fastmcp 3.4.7's test_storage_data_structure snapshot lacks the
+    # `issuer: None` field that mcp 1.30.0 adds (nixpkgs 0a961f2b bumped
+    # python3.14-mcp 1.29.0 -> 1.30.0 while fastmcp stayed 3.4.7). Upstream
+    # fix is the fastmcp 3.4.7 -> 3.4.18 bump (NixOS/nixpkgs#609134, merged
+    # to master 2026-12-30), whose disabledTests includes
+    # "test_storage_data_structure"; not yet in nixos-unstable. Disable the
+    # test here until unstable catches up. Guarded so it is a no-op once
+    # upstream already disables it (or fastmcp moves past 3.4.7).
+    (final: prev: {
+      pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+        (pythonFinal: pythonPrev: {
+          fastmcp =
+            if
+              pythonFinal.isPy314
+              && pythonPrev.fastmcp.version == "3.4.7"
+              && prev.lib.versionAtLeast (pythonPrev.mcp_1.version or "0") "1.30.0"
+              && !(prev.lib.elem "test_storage_data_structure" (pythonPrev.fastmcp.disabledTests or [ ]))
+            then
+              pythonPrev.fastmcp.overridePythonAttrs (old: {
+                disabledTests = (old.disabledTests or [ ]) ++ [
+                  "test_storage_data_structure"
+                ];
+              })
+            else
+              pythonPrev.fastmcp;
+        })
+      ];
+    })
   ];
 
   # Periodic nix store optimization (hardlinks identical files)
