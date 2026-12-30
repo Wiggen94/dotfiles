@@ -324,6 +324,31 @@
         exec ${prev.github-mcp-server}/bin/github-mcp-server "$@"
       '';
     })
+
+    # python jsonpath-ng >= 1.15.0 has a wall-clock timing test that fails on
+    # slow shared runners (CI 2026-12-30: "4x the text took 8.1x as long",
+    # assertion ratio < 8). It pulled curitz -> zinolib -> pydantic ->
+    # jsonschema -> jsonpath-ng into the closure, and the 3.12 build was not
+    # in any binary cache. Skip the flaky timing test for python3.12 only,
+    # which is the interpreter curitz uses (curitz.nix). Scoped to 3.12 on
+    # purpose: the 3.14 build was already in cache.nixos.org, and touching it
+    # would change its hash and cascade a rebuild through lief -> nodejs ->
+    # typescript-language-server -> nixvim.
+    (final: prev: {
+      pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+        (pythonFinal: pythonPrev: {
+          jsonpath-ng =
+            if pythonFinal.isPy312 && prev.lib.versionAtLeast pythonPrev.jsonpath-ng.version "1.15.0" then
+              pythonPrev.jsonpath-ng.overridePythonAttrs (old: {
+                disabledTests = (old.disabledTests or [ ]) ++ [
+                  "test_definition_failure_time_is_linear_to_length"
+                ];
+              })
+            else
+              pythonPrev.jsonpath-ng;
+        })
+      ];
+    })
   ];
 
   # Periodic nix store optimization (hardlinks identical files)
