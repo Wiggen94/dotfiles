@@ -433,59 +433,30 @@ PYEOF
   '';
 
   # ─────────────────────────────────────────────────────────────────────────
-  # Titlebars plugin, carried forward past omarchy-nix's 0.7.2 pin.
+  # No floating-window titlebars (nix-config choice).
   # ─────────────────────────────────────────────────────────────────────────
-  # 0.7.2 crashes Hyprland (SIGSEGV → SIGABRT via the watchdog handler) when a
-  # client drops its xdg_toplevel before its zxdg_toplevel_decoration_v1 —
-  # omarchyWantsServerDecorations() iterated PROTO::xdgDecoration->m_decorations
-  # and called CXDGToplevelResource::fromResource() on the stale key, reading
-  # cleared user_data. Backtrace from the 2026-12-15 core dump:
-  #   CXDGToplevelResource::fromResource  (Hyprland)
-  #   omarchyWantsServerDecorations       (titlebars.so + 0x6e7a3)
-  #   COmarchyFloatingHyprBar::draw       (titlebars.so + 0x55520)
-  #   IHyprRenderer::makeSnapshotFBE ← CWindow::unmapWindow ← wl_client_destroy
-  # Upstream fixed exactly this in v0.7.3 (#35): it looks the window's own live
-  # xdg_toplevel resource up instead of iterating the map.
+  # omarchy 4's default/hypr/workspace-modes.lua calls titlebars() on every
+  # config load, which loads the omarchy-hyprland-titlebars plugin (registered
+  # as hyprbars) and draws a 30px bar — app icon, title, and
+  # minimize/maximize/tile/close buttons — on every floating window.
+  # 1Password, Bitwarden and dialogs are forced floating by omarchy's own
+  # rules, so the bar showed up there even though the app didn't ask for one.
   #
-  # omarchy-nix still pins 0.7.2 at HEAD (b91f43b, and the Arch omarchy-pkgs
-  # PKGBUILD is on 0.7.4/8), so the fix is carried here. Built against
-  # pkgs.hyprland — the compositor the session actually runs (modules/omarchy.nix
-  # mkForces programs.hyprland.package to it) — rather than omarchy-nix's own
-  # flake build, matching everything else in this file.
-  #
-  # Drop this block when omarchy-nix's packages/omarchy-hyprland-titlebars.nix
-  # declares a version >= 0.7.3.
-  titlebarsUpstream = inputs.omarchy-nix + "/packages/omarchy-hyprland-titlebars.nix";
-  titlebarsVersion = "0.7.4";
-  titlebars = (pkgs.callPackage titlebarsUpstream { hyprland = pkgs.hyprland; }).overrideAttrs (o: {
-    version = titlebarsVersion;
-    src = pkgs.fetchFromGitHub {
-      owner = "omacom";
-      repo = "omarchy-hyprland-titlebars";
-      tag = "v${titlebarsVersion}";
-      # Regenerate with: nix hash convert --to sri --hash-algo sha256 \
-      #   $(nix-prefetch-url --unpack https://github.com/omacom/omarchy-hyprland-titlebars/archive/refs/tags/v<ver>.tar.gz)
-      hash = "sha256-dDeuwS5SNIgst/1QZt0ODJAHJYfAWHsWmgdLawtKix4=";
-    };
-  });
-
-  # default/hypr/workspace-modes.lua hardcodes the plugin path: upstream's copy
-  # says /usr/lib/omarchy-hyprland-titlebars/titlebars.so and omarchy-nix
-  # rewrites it at build time. Redo that rewrite from the pinned input, pointing
-  # at the 0.7.4 build above.
+  # We don't want any of it, so patch the vendored Lua to drop the titlebars()
+  # call; the plugin is then never loaded. The old 0.7.2->0.7.4 override for
+  # the unmap SIGSEGV is also no longer needed — that plugin is not built or
+  # loaded here at all.
   #
   # This has to replace the WHOLE default/hypr tree, not the one file: HM gives
   # a recursive directory entry priority over a nested file entry, so a
   # `home.file."…/default/hypr/workspace-modes.lua"` override is silently
-  # dropped and the 0.7.2 path survives (verified against a built
-  # home-manager-generation). Only workspace-modes.lua differs from what
-  # omarchy-nix's own defaultHypr emits; hermes.lua is the stub below.
+  # dropped and the unpatched copy survives (verified against a built
+  # home-manager-generation). hermes.lua is the stub below.
   defaultHypr = pkgs.runCommand "omarchy-default-hypr" { } ''
     cp -r --no-preserve=mode ${inputs.omarchy-nix}/default/hypr $out
-    substituteInPlace $out/workspace-modes.lua \
-      --replace-fail /usr/lib/omarchy-hyprland-titlebars/titlebars.so ${titlebars.pluginPath}
-    grep -q 'omarchy-hyprland-titlebars-0.7.4' $out/workspace-modes.lua \
-      || { echo "workspace-modes.lua titlebars path patch failed to apply" >&2; exit 1; }
+    sed -i '/^  titlebars()$/d' $out/workspace-modes.lua
+    ! grep -q '^  titlebars()$' $out/workspace-modes.lua \
+      || { echo "workspace-modes.lua titlebars() removal failed" >&2; exit 1; }
   '';
 in
 {
@@ -837,6 +808,16 @@ in
       ${pkgs.python3}/bin/python3 ${./omarchy-network-wifi-eduroam.py} $out/omarchy-network-wifi
       grep -q 'nix-config: eduroam patch' $out/omarchy-network-wifi \
         || { echo "omarchy-network-wifi eduroam patch did not apply" >&2; exit 1; }
+
+      # No titlebars plugin in this config (see the titlebars block in the
+      # let above). This script ends with a check that reloads Hyprland when
+      # a workspace switches to floating and the hyprbars plugin is not
+      # loaded; with the plugin intentionally never loaded, that would fire
+      # a full config reload on every such switch. The block is the tail of
+      # the file, so drop from its comment to EOF.
+      sed -i '/^# The titlebar plugin is loaded/,$d' $out/omarchy-hyprland-workspace-layout-toggle
+      ! grep -q 'hyprbars' $out/omarchy-hyprland-workspace-layout-toggle \
+        || { echo "layout-toggle titlebar patch did not apply" >&2; exit 1; }
     ''
     # Desktop: never DPMS the G9 off. The lock screen blanks displays 5s
     # after locking (shell lock/Service.qml → `omarchy-brightness-display
@@ -865,9 +846,8 @@ in
       text = "-- nix-config stub: Hermes is not packaged by omarchy-nix.\n";
     };
 
-  # See the titlebars block in the let above: 0.7.2 segfaults on unmap. This
-  # shadow carries the same tree omarchy-nix deploys, with only the titlebars
-  # path changed.
+  # See the titlebars block in the let above: this shadow carries the same
+  # tree omarchy-nix deploys, with the titlebars() call removed.
   home.file.".local/share/omarchy/default/hypr" = lib.mkForce {
     source = defaultHypr;
     recursive = true;

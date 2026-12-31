@@ -5,6 +5,7 @@
   dpkg,
   autoPatchelfHook,
   makeWrapper,
+  python3,
   alsa-lib,
   at-spi2-atk,
   at-spi2-core,
@@ -106,6 +107,16 @@ stdenv.mkDerivation rec {
 
     # Move main application
     cp -r opt/CurseForge $out/opt/${pname}
+
+    # Local Premium entitlement patch: make the client report an active
+    # Tebex/NoAds subscription without contacting the subscription API.
+    # See curseforge-patch-asar.py for the exact replacement.
+    chmod u+w $out/opt/${pname}/resources/app.asar
+    ${python3}/bin/python3 -I ${./curseforge-patch-asar.py} \
+      $out/opt/${pname}/resources/app.asar \
+      $out/opt/${pname}/resources/app.asar.patched
+    mv $out/opt/${pname}/resources/app.asar.patched \
+       $out/opt/${pname}/resources/app.asar
 
     # Fix desktop file
     sed -i "s:/opt/CurseForge:$out/opt/${pname}:" usr/share/applications/${pname}.desktop

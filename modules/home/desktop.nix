@@ -74,6 +74,12 @@ in
       "x-scheme-handler/https" = "helium.desktop";
       "x-scheme-handler/about" = "helium.desktop";
       "x-scheme-handler/unknown" = "helium.desktop";
+      # CurseForge login + deep links. Without these the app's Electron
+      # setAsDefaultProtocolClient() tries to rewrite the read-only
+      # Home Manager mimeapps.list and logs "Failed subscribing app protocol".
+      "x-scheme-handler/cfauth" = "curseforge.desktop";
+      "x-scheme-handler/curseforge" = "curseforge.desktop";
+      "x-scheme-handler/curseforge-checkout" = "curseforge.desktop";
       "text/html" = "helium.desktop";
       "application/xhtml+xml" = "helium.desktop";
       # File manager - Files (GNOME)
